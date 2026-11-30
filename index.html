@@ -73,7 +73,7 @@ async function loadTrainerPlayer(uid){
  }catch(e){detail.innerHTML='<div class="panel">No se pudo consultar el progreso: '+esc(e.message)+'</div>'}
 }
 async function refreshAuth(user){
- ['authGate','profileGate','pendingGate','adminGate'].forEach(id=>document.querySelector('#'+id).style.display='none');document.querySelector('#appMain').classList.add('locked');document.querySelector('#accountActions').style.display='none';document.querySelector('#administratorTab').style.display='none';
+ ['authGate','profileGate','pendingGate','adminGate'].forEach(id=>document.querySelector('#'+id).style.display='none');document.querySelector('#appMain').classList.add('locked');document.querySelector('#accountActions').style.display='none';document.querySelector('#administratorTab').style.display='none';document.querySelector('#trainerTab').style.display='none';document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('primary',b.dataset.tab==='today'));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.id==='today'));document.querySelector('#trainerPlayers').innerHTML='';document.querySelector('#trainerPlayerDetail').innerHTML='';
  if(!user){document.querySelector('#authGate').style.display='block';return}
  try{
   const adminSnap=await getDoc(doc(db,'admins',user.uid));const profile=await ensureProfile(user);const isAdmin=adminSnap.exists();const trainerSnap=await getDoc(doc(db,'trainers',user.uid));const isTrainer=trainerSnap.exists();

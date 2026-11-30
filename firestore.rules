@@ -29,7 +29,13 @@ service cloud.firestore {
     allow read: if isAdmin()
      || (signedIn() && request.auth.uid == userId && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active')
      || assignedToTrainer(userId);
-    allow write: if isAdmin()
+    allow create: if isAdmin()
+     || (signedIn() && request.auth.uid == userId && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active')
+     || (assignedToTrainer(userId) && request.resource.data.keys().hasOnly(['assignedRoutine','assignedRoutineBy','assignedRoutineAt']));
+    allow update: if isAdmin()
+     || (signedIn() && request.auth.uid == userId && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active')
+     || (assignedToTrainer(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRoutine','assignedRoutineBy','assignedRoutineAt']));
+    allow delete: if isAdmin()
      || (signedIn() && request.auth.uid == userId && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active');
    }
   }

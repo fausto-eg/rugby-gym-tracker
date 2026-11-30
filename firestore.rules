@@ -8,7 +8,9 @@ service cloud.firestore {
    allow create: if signedIn() && request.auth.uid == userId && request.resource.data.uid == userId && request.resource.data.status == 'pending' && request.resource.data.keys().hasOnly(['uid','email','displayName','photoURL','status','createdAt']);
    allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
    allow update, delete: if isAdmin();
-   match /{document=**} { allow read, write: if signedIn() && request.auth.uid == userId; }
+   match /{document=**} {
+    allow read, write: if isAdmin() || (signedIn() && request.auth.uid == userId && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active');
+   }
   }
  }
 }

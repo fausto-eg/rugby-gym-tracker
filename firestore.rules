@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signedIn(){return request.auth != null;}
+  function isAdmin(){return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));}
+  function isTrainer(){return signedIn() && exists(/databases/$(database)/documents/trainers/$(request.auth.uid));}
+  function assignedToTrainer(userId){
+   return isTrainer()
+    && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active'
+    && get(/databases/$(database)/documents/trainers/$(request.auth.uid)).data.playerIds is list
+    && userId in get(/databases/$(database)/documents/trainers/$(request.auth.uid)).data.playerIds;
+  }
+  match /admins/{adminId} {
+   allow read: if signedIn() && request.auth.uid == adminId;
+   allow write: if false;
+  }
+  match /trainers/{trainerId} {
+   allow read: if isAdmin() || (signedIn() && request.auth.uid == trainerId);
+   allow write: if isAdmin();
+  }
+  match /users/{userId} {
+   allow create: if signedIn() && request.auth.uid == userId
+    && request.resource.data.uid == userId
+    && request.resource.data.status == 'pending'
+    && request.resource.data.keys().hasOnly(['uid','email','displayName','photoURL','status','createdAt']);
+   allow read: if signedIn() && (request.auth.uid == userId || isAdmin() || assignedToTrainer(userId));
+   allow update, delete: if isAdmin();
+   match /{document=**} {
+    allow read: if isAdmin()
+     || (signedIn() && request.auth.uid == userId && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active')
+     || assignedToTrainer(userId);
+    allow write: if isAdmin()
+     || (signedIn() && request.auth.uid == userId && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active');
+   }
+  }
+ }
+}

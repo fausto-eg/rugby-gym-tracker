@@ -6,6 +6,7 @@ service cloud.firestore {
   function isTrainer(){return signedIn() && exists(/databases/$(database)/documents/trainers/$(request.auth.uid));}
   function assignedToTrainer(userId){
    return isTrainer()
+    && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active'
     && get(/databases/$(database)/documents/trainers/$(request.auth.uid)).data.playerIds is list
     && userId in get(/databases/$(database)/documents/trainers/$(request.auth.uid)).data.playerIds;
   }

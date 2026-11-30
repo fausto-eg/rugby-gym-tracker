@@ -32,6 +32,7 @@ async function showAdminUsers(){
   root.querySelectorAll('[data-approve]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await updateDoc(doc(db,'users',b.dataset.approve),{status:'active',approvedAt:serverTimestamp(),approvedBy:auth.currentUser.uid});await showAdminUsers()}catch(e){alert('No se pudo aprobar: '+e.message);b.disabled=false}});
  }catch(e){root.textContent='No se pudieron cargar usuarios. Revisá las reglas de Firestore. '+e.message}
 }
+document.querySelector('#refreshAdminUsers').onclick=showAdminUsers;
 async function refreshAuth(user){
  ['authGate','pendingGate','adminGate'].forEach(id=>document.querySelector('#'+id).style.display='none');document.querySelector('#appMain').classList.add('locked');document.querySelector('#accountActions').style.display='none';document.querySelector('#administratorTab').style.display='none';
  if(!user){document.querySelector('#authGate').style.display='block';return}

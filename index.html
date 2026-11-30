@@ -73,18 +73,24 @@ async function loadTrainerPlayer(uid){
   detail.innerHTML='<div class="panel"><h2>'+esc(profile.displayName||profile.email||'Jugador')+'</h2><div class="grid"><div class="card"><span class="label">Entrenamientos</span><strong>'+sessions.length+'</strong></div><div class="card"><span class="label">Registros de peso</span><strong>'+weights.length+'</strong></div><div class="card"><span class="label">Último peso</span><strong>'+(weights.length?Number(weights[weights.length-1].kg).toFixed(1)+' kg':'—')+'</strong></div></div><h3>Historial de entrenamientos</h3>'+(sessions.length?'<table><thead><tr><th>Fecha</th><th>Rutina</th><th>Ejercicios y series</th></tr></thead><tbody>'+sessions.map(s=>'<tr><td>'+esc(s.date||'')+'</td><td>'+esc(s.day||'')+'</td><td>'+((s.exercises||[]).map(e=>esc(e.name)+': '+(e.sets||[]).map(z=>(z.kg||'—')+' kg × '+(z.reps||'—')).join(', ')).join('<br>'))+'</td></tr>').join('')+'</tbody></table>':'<p class="hint">Todavía no hay entrenamientos registrados.</p>')+'<h3>Historial de peso corporal</h3>'+(weights.length?'<table><thead><tr><th>Fecha</th><th>Peso</th></tr></thead><tbody>'+[...weights].reverse().map(w=>'<tr><td>'+esc(w.date||'')+'</td><td>'+Number(w.kg).toFixed(1)+' kg</td></tr>').join('')+'</tbody></table>':'<p class="hint">Todavía no hay registros de peso.</p>')+'</div>';
  }catch(e){detail.innerHTML='<div class="panel">No se pudo consultar el progreso: '+esc(e.message)+'</div>'}
 }
+let authRunId=0;
 async function refreshAuth(user){
- ['authGate','profileGate','pendingGate','adminGate'].forEach(id=>document.querySelector('#'+id).style.display='none');document.querySelector('#appMain').classList.add('locked');document.querySelector('#accountActions').style.display='none';document.querySelector('#administratorTab').style.display='none';
+ const runId=++authRunId;currentUser=null;cloudReady=false;
+ ['authGate','profileGate','pendingGate','adminGate'].forEach(id=>document.querySelector('#'+id).style.display='none');document.querySelector('#appMain').classList.add('locked');document.querySelector('#accountActions').style.display='none';document.querySelector('#administratorTab').style.display='none';document.querySelector('#trainerTab').style.display='none';document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('primary',b.dataset.tab==='today'));document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.id==='today'));document.querySelector('#trainerPlayers').innerHTML='';document.querySelector('#trainerPlayerDetail').innerHTML='';
  if(!user){document.querySelector('#authGate').style.display='block';return}
  try{
-  const adminSnap=await getDoc(doc(db,'admins',user.uid));const profile=await ensureProfile(user);const isAdmin=adminSnap.exists();const trainerSnap=await getDoc(doc(db,'trainers',user.uid));const isTrainer=trainerSnap.exists();
+  const adminSnap=await getDoc(doc(db,'admins',user.uid));if(runId!==authRunId||auth.currentUser?.uid!==user.uid)return;
+  const profile=await ensureProfile(user);if(runId!==authRunId||auth.currentUser?.uid!==user.uid)return;
+  const isAdmin=adminSnap.exists();const trainerSnap=await getDoc(doc(db,'trainers',user.uid));if(runId!==authRunId||auth.currentUser?.uid!==user.uid)return;
+  const isTrainer=trainerSnap.exists();
   if(!String(profile.displayName||'').trim()){document.querySelector('#profileGate').style.display='block';return}
   if(!isAdmin&&profile.status!=='active'){document.querySelector('#pendingGate').style.display='block';return}
-  await loadCloudData(user);document.querySelector('#appMain').classList.remove('locked');document.querySelector('#accountEmail').textContent=user.email||'';document.querySelector('#accountActions').style.display='flex';
-  if(isAdmin){document.querySelector('#administratorTab').style.display='inline-block';await showAdminUsers()}
-  if(isTrainer){document.querySelector('#trainerTab').style.display='inline-block';await showTrainerPlayers()}
+  await loadCloudData(user);if(runId!==authRunId||auth.currentUser?.uid!==user.uid)return;
+  document.querySelector('#appMain').classList.remove('locked');document.querySelector('#accountEmail').textContent=user.email||'';document.querySelector('#accountActions').style.display='flex';
+  if(isAdmin){document.querySelector('#administratorTab').style.display='inline-block';await showAdminUsers();if(runId!==authRunId||auth.currentUser?.uid!==user.uid)return}
+  if(isTrainer){document.querySelector('#trainerTab').style.display='inline-block';await showTrainerPlayers();if(runId!==authRunId||auth.currentUser?.uid!==user.uid)return}
   init();
- }catch(e){document.querySelector('#authGate').style.display='block';authMsg('No se pudo verificar la autorización. Es necesario configurar y publicar las reglas de Firestore. '+e.message)}
+ }catch(e){if(runId!==authRunId||auth.currentUser?.uid!==user.uid)return;document.querySelector('#authGate').style.display='block';authMsg('No se pudo verificar la autorización. Es necesario configurar y publicar las reglas de Firestore. '+e.message)}
 }
 document.querySelector("#emailSignIn").onclick=async()=>{creatingAccount=false;document.querySelector("#signupNameFields").style.display="none";try{await signInWithEmailAndPassword(auth,document.querySelector("#authEmail").value.trim(),document.querySelector("#authPassword").value)}catch(e){authMsg("No se pudo iniciar sesión: "+e.message)}};
 document.querySelector("#emailSignUp").onclick=async()=>{if(!creatingAccount){creatingAccount=true;document.querySelector("#signupNameFields").style.display="block";authMsg("Completá nombre y apellido para crear tu cuenta.");return}const first=document.querySelector("#authFirstName").value.trim(),last=document.querySelector("#authLastName").value.trim();if(!first||!last){authMsg("Ingresá nombre y apellido.");return}try{const cred=await createUserWithEmailAndPassword(auth,document.querySelector("#authEmail").value.trim(),document.querySelector("#authPassword").value);await setDoc(doc(db,"users",cred.user.uid),{uid:cred.user.uid,email:cred.user.email||"",displayName:first+" "+last,photoURL:"",status:"pending",createdAt:serverTimestamp()},{merge:true});await refreshAuth(cred.user)}catch(e){authMsg("No se pudo crear la cuenta: "+e.message)}};
@@ -101,12 +107,49 @@ const defaults={routine:[
 {name:'Día 4 — Complementario: hombros, brazos y torso',items:[['A1','Elevaciones laterales',3,'12–15'],['A2','Sentadilla hack',3,'10–12'],['B1','Press de pecho en máquina',3,'10–12'],['B2','Curl femoral acostado',3,'12–15'],['C1','Curl de bíceps con barra',3,'10–12'],['C2','Tríceps con cuerda',3,'10–12'],['D1','Vuelos posteriores con mancuernas',3,'12–15'],['D2','Abductores en máquina',2,'15']]},
 {name:'Día 5 — Complementario: piernas',items:[['A1','Sentadilla hack',3,'10–12'],['A2','Jalón al pecho',3,'10–12'],['B1','Peso muerto rumano con mancuernas',3,'10–12'],['B2','Curl de bíceps martillo',2,'12'],['C1','Extensión de cuádriceps',3,'12–15'],['C2','Tríceps con cuerda',2,'12']]}
 ]};
-const $=s=>document.querySelector(s), today=new Date().toISOString().slice(0,10);let data=JSON.parse(localStorage.getItem('rugbyTracker')||'null')||{...defaults,sessions:[],weights:[]};let currentUser=null,cloudReady=false;
+const $=s=>document.querySelector(s), today=new Date().toISOString().slice(0,10);let data={routine:[],sessions:[],weights:[]};const localDataKey=uid=>'rugbyTracker:'+uid;let currentUser=null,cloudReady=false;
 function normalizeRoutines(){if(!Array.isArray(data.routines)||!data.routines.length){const base=Array.isArray(data.routine)&&data.routine.length?data.routine:JSON.parse(JSON.stringify(defaults.routine));data.routines=[{id:'rutina-propia',name:'Rutina propia',days:JSON.parse(JSON.stringify(base))},{id:'rutina-tilcara',name:'Rutina Tilcara',days:JSON.parse(JSON.stringify(base))}];data.activeRoutineId='rutina-propia';}if(!data.routines.some(r=>r.id===data.activeRoutineId))data.activeRoutineId=data.routines[0].id;data.routines.forEach(r=>{if(!Array.isArray(r.days))r.days=JSON.parse(JSON.stringify(defaults.routine));});const active=data.routines.find(r=>r.id===data.activeRoutineId);data.routine=active.days;data.sessions=(data.sessions||[]).map(x=>({...x,routineId:x.routineId||data.activeRoutineId,routineName:x.routineName||active.name}));}
 function syncActiveRoutine(){const active=data.routines?.find(r=>r.id===data.activeRoutineId);if(active)active.days=data.routine;}
 async function chooseRoutine(id){syncActiveRoutine();const target=data.routines.find(r=>r.id===id);if(!target)return;data.activeRoutineId=id;data.routine=target.days;await save();renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();}
-async function loadCloudData(user){currentUser=user;cloudReady=false;const ref=doc(db,'users',user.uid,'appData','main');const snap=await getDoc(ref);if(snap.exists()){const cloud=snap.data();if(typeof cloud.payload==='string'){data=JSON.parse(cloud.payload);}else{data={routine:Array.isArray(cloud.routine)?cloud.routine.map(({kind,...day})=>day):defaults.routine,sessions:Array.isArray(cloud.sessions)?cloud.sessions:[],weights:Array.isArray(cloud.weights)?cloud.weights:[]};await setDoc(ref,{payload:JSON.stringify(data),updatedAt:serverTimestamp()});}}else{const freshDays=[{name:'Día 1',items:[]}];data={routine:JSON.parse(JSON.stringify(freshDays)),routines:[{id:'rutina-propia',name:'Mi rutina',days:JSON.parse(JSON.stringify(freshDays))}],activeRoutineId:'rutina-propia',sessions:[],weights:[]};await setDoc(ref,{payload:JSON.stringify(data),createdAt:serverTimestamp(),updatedAt:serverTimestamp()});}normalizeRoutines();let assignedChanged=false;if(snap.exists()&&typeof snap.data().assignedRoutine==='string'){try{const meta=snap.data(),assigned=JSON.parse(meta.assignedRoutine),days=Array.isArray(assigned)?assigned:assigned.days,name=Array.isArray(assigned)?'Rutina del entrenador':(assigned.name||'Rutina del entrenador'),trainerId=meta.assignedRoutineBy||'entrenador',id='rutina-entrenador-'+trainerId;if(Array.isArray(days)&&days.length){let target=data.routines.find(x=>x.id===id);if(!target){target={id,name,days:JSON.parse(JSON.stringify(days))};data.routines.push(target);assignedChanged=true;}else if(target.name!==name||JSON.stringify(target.days)!==JSON.stringify(days)){target.name=name;target.days=JSON.parse(JSON.stringify(days));assignedChanged=true;}data.activeRoutineId=target.id;data.routine=target.days;}}catch(e){console.error('No se pudo cargar la rutina asignada:',e)}}localStorage.setItem('rugbyTracker',JSON.stringify(data));cloudReady=true;if(assignedChanged)await save();}
-const save=()=>{syncActiveRoutine();localStorage.setItem('rugbyTracker',JSON.stringify(data));if(currentUser&&cloudReady)return setDoc(doc(db,'users',currentUser.uid,'appData','main'),{payload:JSON.stringify(data),updatedAt:serverTimestamp()}).catch(e=>{console.error('Error al sincronizar con Firestore:',e);alert('Los cambios quedaron guardados en este navegador, pero no se pudieron sincronizar con Firestore: '+e.message);throw e});return Promise.resolve()};
+async function loadCloudData(user){
+ currentUser=user;cloudReady=false;
+ const ref=doc(db,'users',user.uid,'appData','main'),snap=await getDoc(ref);
+ if(auth.currentUser?.uid!==user.uid)return;
+ let cloud={};
+ if(snap.exists()){
+  cloud=snap.data();
+  if(typeof cloud.payload==='string')data=JSON.parse(cloud.payload);
+  else{
+   data={routine:Array.isArray(cloud.routine)?cloud.routine.map(({kind,...day})=>day):JSON.parse(JSON.stringify(defaults.routine)),sessions:Array.isArray(cloud.sessions)?cloud.sessions:[],weights:Array.isArray(cloud.weights)?cloud.weights:[]};
+   await setDoc(ref,{payload:JSON.stringify(data),updatedAt:serverTimestamp()},{merge:true});
+  }
+ }else{
+  const freshDays=[{name:'Día 1',items:[]}];
+  data={routine:JSON.parse(JSON.stringify(freshDays)),routines:[{id:'rutina-propia',name:'Mi rutina',days:JSON.parse(JSON.stringify(freshDays))}],activeRoutineId:'rutina-propia',sessions:[],weights:[]};
+  if(auth.currentUser?.uid!==user.uid)return;
+  await setDoc(ref,{payload:JSON.stringify(data),createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+ }
+ if(auth.currentUser?.uid!==user.uid)return;
+ normalizeRoutines();
+ let assignedChanged=false;
+ if(typeof cloud.assignedRoutine==='string'){
+  try{
+   const assigned=JSON.parse(cloud.assignedRoutine),days=Array.isArray(assigned)?assigned:assigned.days;
+   const name=Array.isArray(assigned)?'Rutina del entrenador':(assigned.name||'Rutina del entrenador');
+   const trainerId=cloud.assignedRoutineBy||'entrenador',id='rutina-entrenador-'+trainerId;
+   if(Array.isArray(days)&&days.length){
+    let target=data.routines.find(x=>x.id===id);
+    if(!target){target={id,name,days:JSON.parse(JSON.stringify(days))};data.routines.push(target);assignedChanged=true;}
+    else if(target.name!==name||JSON.stringify(target.days)!==JSON.stringify(days)){target.name=name;target.days=JSON.parse(JSON.stringify(days));assignedChanged=true;}
+    data.activeRoutineId=target.id;data.routine=target.days;
+   }
+  }catch(e){console.error('No se pudo cargar la rutina asignada:',e)}
+ }
+ localStorage.setItem(localDataKey(user.uid),JSON.stringify(data));
+ cloudReady=true;
+ if(assignedChanged)await save();
+}
+const save=()=>{syncActiveRoutine();if(currentUser)localStorage.setItem(localDataKey(currentUser.uid),JSON.stringify(data));if(currentUser&&cloudReady)return setDoc(doc(db,'users',currentUser.uid,'appData','main'),{payload:JSON.stringify(data),updatedAt:serverTimestamp()}).catch(e=>{console.error('Error al sincronizar con Firestore:',e);alert('Los cambios quedaron guardados en este navegador, pero no se pudieron sincronizar con Firestore: '+e.message);throw e});return Promise.resolve()};
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function dateNice(d){return new Date(d+'T12:00:00').toLocaleDateString('es-AR',{day:'2-digit',month:'short',year:'numeric'})}
 function init(){normalizeRoutines();$('#workoutDate').value=today;$('#bwDate').value=today;renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();}
 function renderDaySelect(){ $('#daySelect').innerHTML=data.routine.map((d,i)=>`<option value="${i}">${esc(d.name)}</option>`).join('') }

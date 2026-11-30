@@ -69,7 +69,7 @@ async function refreshAuth(user){
  ['authGate','pendingGate','adminGate'].forEach(id=>document.querySelector('#'+id).style.display='none');document.querySelector('#appMain').classList.add('locked');document.querySelector('#accountActions').style.display='none';document.querySelector('#administratorTab').style.display='none';
  if(!user){document.querySelector('#authGate').style.display='block';return}
  try{
-  const adminSnap=await getDoc(doc(db,'admins',user.uid));const profile=await ensureProfile(user);const isAdmin=adminSnap.exists();const trainerSnap=isAdmin?null:await getDoc(doc(db,'trainers',user.uid));const isTrainer=!!trainerSnap?.exists();
+  const adminSnap=await getDoc(doc(db,'admins',user.uid));const profile=await ensureProfile(user);const isAdmin=adminSnap.exists();const trainerSnap=await getDoc(doc(db,'trainers',user.uid));const isTrainer=trainerSnap.exists();
   if(!isAdmin&&profile.status!=='active'){document.querySelector('#pendingGate').style.display='block';return}
   await loadCloudData(user);document.querySelector('#appMain').classList.remove('locked');document.querySelector('#accountEmail').textContent=user.email||'';document.querySelector('#accountActions').style.display='flex';
   if(isAdmin){document.querySelector('#administratorTab').style.display='inline-block';await showAdminUsers()}

@@ -17,6 +17,7 @@
 <section id="weight" class="tab"><div class="grid"><div class="panel"><h2>Peso corporal</h2><div class="row"><input id="bwDate" type="date"><input id="bwValue" type="number" step="0.1" placeholder="kg"><button class="primary" id="addWeight">Registrar</button></div><div class="hint">Registralo en condiciones parecidas, por ejemplo al levantarte.</div></div><div class="card"><span class="label">Último registro</span><strong id="latestWeight">—</strong><span id="latestWeightDate" class="hint"></span></div><div class="card"><span class="label">Cambio desde el inicio</span><strong id="weightChange">—</strong><span class="hint">Se actualiza con cada registro.</span></div></div><div class="panel"><h2>Evolución del peso corporal</h2><div id="weightChart" class="chart"></div></div><div class="panel"><h2>Registros</h2><div id="weightList"></div></div></section>
 <section id="progress" class="tab"><div class="grid"><div class="card"><span class="label">Sesiones registradas</span><strong id="sessionCount">0</strong></div><div class="card"><span class="label">Mejor serie reciente</span><strong id="bestSet">—</strong><span id="bestSetInfo" class="hint"></span></div><div class="card"><span class="label">Peso corporal</span><strong id="progressWeight">—</strong><span class="hint">Último registro</span></div></div><div class="panel"><div class="row space"><h2>Progreso por ejercicio</h2><select id="exerciseSelect"></select></div><div class="hint">Se grafica el mejor peso de cada sesión para el ejercicio seleccionado.</div><div id="exerciseChart" class="chart"></div><div id="exerciseStats" class="hint"></div></div></section>
 <section id="routine" class="tab"><div class="panel"><div class="row space"><div><h2>Mis rutinas</h2><div class="hint">Creá rutinas independientes y elegí cuál usar para registrar tus entrenamientos.</div></div><div class="row"><button id="newRoutine">+ Nueva rutina</button><button class="primary" id="editRoutine">Editar rutina seleccionada</button></div></div><div class="row" style="margin:12px 0"><label for="routineManagerSelect"><b>Rutina seleccionada</b></label><select id="routineManagerSelect"></select><label for="routineTitle"><b>Nombre</b></label><input id="routineTitle" placeholder="Nombre de la rutina"><button id="renameRoutine">Guardar nombre</button><button id="deleteNamedRoutine">Eliminar rutina</button></div><div id="routineView"></div></div></section><section id="administrator" class="tab admin-only"><div class="panel"><div class="row space"><div><h2>Administración de usuarios</h2><div class="hint">Aprobá nuevas cuentas y administrá el acceso a la aplicación.</div></div><button class="primary" id="refreshAdminUsers">Actualizar lista</button></div><div id="pendingUsersAdmin">Cargando usuarios…</div><hr><h3>Todos los usuarios registrados</h3><p class="hint">Podés consultar su estado y habilitar o desactivar el acceso sin borrar sus datos.</p><div id="allUsersAdmin">Cargando usuarios…</div><hr><h3>Permisos de entrenadores</h3><p class="hint">Elegí un usuario aprobado para convertirlo en entrenador y asignale los jugadores que podrá consultar.</p><div id="trainerManager">Cargando…</div></div></section><section id="trainer" class="tab"><div class="panel"><div class="row space"><div><h2>Mis jugadores</h2><div class="hint">Consultá los entrenamientos y la evolución de los jugadores que te asignó el administrador.</div></div><button class="primary" id="refreshTrainerPlayers">Actualizar</button></div><div id="trainerPlayers">Cargando jugadores…</div></div><div id="trainerPlayerDetail"></div></section></main>
+  <button id="importChatRoutine">Importar desde ChatGPT</button>
 <div class="modal" id="routineModal"><div class="panel"><div class="row space"><h2>Configurar rutina</h2><button id="closeRoutine">Cerrar</button></div><label for="routineModalTitle"><b>Nombre de la rutina</b></label><input id="routineModalTitle" style="width:100%;margin:8px 0" placeholder="Ej. Rutina Tilcara"><p class="hint">Elegí la cantidad de días, nombrá cada día y organizá los ejercicios como individuales o biseries.</p><div class="row"><label for="routineDayCount"><b>Cantidad de días</b></label><select id="routineDayCount"><option value="1">1 día</option><option value="2">2 días</option><option value="3">3 días</option><option value="4">4 días</option><option value="5">5 días</option><option value="6">6 días</option><option value="7">7 días</option></select><button id="addRoutineDay">Agregar día</button></div><div id="routineEditor"></div><div class="row"><button class="primary" id="saveRoutine">Guardar rutina</button></div></div></div>
 <div class="modal" id="settingsModal">
   <div class="panel">
@@ -43,7 +44,42 @@
     </p>
   </div>
 </div>
- <script type="module">
+ <div class="modal" id="chatImportModal">
+  <div class="panel">
+    <div class="row space">
+      <h2>Importar rutina desde ChatGPT</h2>
+      <button id="closeChatImport">Cerrar</button>
+    </div>
+
+    <p class="hint">
+      Pegá el JSON generado por ChatGPT. Primero vamos a validar
+      la rutina y mostrarte una vista previa.
+    </p>
+
+    <label for="chatRoutineJson"><b>Datos de la rutina</b></label>
+    <textarea
+      id="chatRoutineJson"
+      rows="10"
+      style="width:100%;margin:10px 0;font-family:monospace"
+      placeholder='Pegá aquí el JSON de tu rutina...'
+    ></textarea>
+
+    <div class="row">
+      <button class="primary" id="validateChatRoutine">
+        Validar rutina
+      </button>
+    </div>
+
+    <div id="chatRoutinePreview" style="margin-top:15px"></div>
+
+    <div class="row">
+      <button class="primary" id="confirmChatRoutine" disabled>
+        Importar y guardar rutina
+      </button>
+    </div>
+  </div>
+</div>
+  <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, collection, getDocs, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
@@ -286,6 +322,118 @@ $('#addRoutineDay').onclick=()=>{if(data.routine.length>=7)return alert('Podés 
 $('#newRoutine').onclick=async()=>{const name=prompt('Nombre de la nueva rutina:','Nueva rutina');if(!name||!name.trim())return;syncActiveRoutine();const id='rutina-'+Date.now();data.routines.push({id,name:name.trim(),days:[{name:'Día 1',items:[]}]});data.activeRoutineId=id;data.routine=data.routines.find(r=>r.id===id).days;try{await save();renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();alert('Rutina creada de forma independiente.');}catch(e){alert('No se pudo guardar: '+e.message)}};$('#renameRoutine').onclick=async()=>{const r=data.routines.find(x=>x.id===data.activeRoutineId),name=$('#routineTitle').value.trim();if(!r||!name)return alert('Escribí un nombre.');r.name=name;await save();renderRoutineSelectors();renderAll();};$('#deleteNamedRoutine').onclick=async()=>{if(data.routines.length===0)return alert('No hay rutinas para eliminar.');const r=data.routines.find(x=>x.id===data.activeRoutineId);if(!confirm('¿Eliminar '+r.name+'? Los entrenamientos guardados no se borrarán.'))return;data.routines=data.routines.filter(x=>x.id!==r.id);data.activeRoutineId=data.routines[0]?.id||null;data.routine=data.routines[0]?.days||[];await save();renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();};$('#editRoutine').onclick=()=>{$('#routineModalTitle').value=data.routines.find(r=>r.id===data.activeRoutineId)?.name||'';$('#routineModal').classList.add('open');renderEditor()};$('#closeRoutine').onclick=()=>$('#routineModal').classList.remove('open');
 $('#saveRoutine').onclick=async()=>{const names=[...document.querySelectorAll('#routineEditor [data-day-name]')];names.forEach(el=>{data.routine[Number(el.dataset.dayName)].name=el.value.trim()||'Nuevo día'});document.querySelectorAll('#routineEditor [data-r]').forEach(el=>{const item=data.routine[Number(el.dataset.r)].items[Number(el.dataset.i)];const f=Number(el.dataset.f);item[f]=f===2?(Number(el.value)||1):el.value.trim()});try{const active=data.routines.find(r=>r.id===data.activeRoutineId);if(active){const title=$('#routineModalTitle').value.trim();if(title)active.name=title;active.days=data.routine;}await save();$('#routineModal').classList.remove('open');renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();alert('Rutina guardada correctamente en Firestore.');}catch(e){alert('No se pudo confirmar el guardado en Firestore. Tus datos siguen en este navegador. Revisá la conexión y las reglas.')}};
 $('#settingsBtn').onclick=()=>$('#settingsModal').classList.add('open');
+    let pendingChatRoutine=null;
+
+$('#importChatRoutine').onclick=()=>{
+  $('#chatImportModal').classList.add('open');
+  $('#chatRoutineJson').value='';
+  $('#chatRoutinePreview').innerHTML='';
+  $('#confirmChatRoutine').disabled=true;
+  pendingChatRoutine=null;
+};
+
+$('#closeChatImport').onclick=()=>{
+  $('#chatImportModal').classList.remove('open');
+};
+
+$('#validateChatRoutine').onclick=()=>{
+  try{
+    let raw=$('#chatRoutineJson').value.trim();
+    raw=raw.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
+    const obj=JSON.parse(raw);
+
+    if(!obj.name||typeof obj.name!=='string')
+      throw new Error('La rutina necesita un nombre.');
+
+    if(!Array.isArray(obj.days)||obj.days.length<1||obj.days.length>7)
+      throw new Error('La rutina debe tener entre 1 y 7 días.');
+
+    const days=obj.days.map((day,i)=>{
+      if(!day.name||!Array.isArray(day.items))
+        throw new Error('Revisá el contenido del día '+(i+1)+'.');
+
+      const items=day.items.map((item,j)=>{
+        if(!Array.isArray(item)||item.length<4)
+          throw new Error('Ejercicio incorrecto en el día '+(i+1)+'.');
+
+        const [block,name,sets,reps]=item;
+
+        if(typeof name!=='string'||!name.trim())
+          throw new Error('Hay un ejercicio sin nombre.');
+
+        if(!Number.isInteger(Number(sets))||Number(sets)<1)
+          throw new Error('Las series deben ser números mayores que cero.');
+
+        if(typeof reps!=='string'&&!Number.isFinite(Number(reps)))
+          throw new Error('Revisá las repeticiones de '+name+'.');
+
+        return [
+          String(block||'Individual'),
+          name.trim(),
+          Number(sets),
+          String(reps)
+        ];
+      });
+
+      return {name:String(day.name),items};
+    });
+
+    pendingChatRoutine={
+      name:obj.name.trim(),
+      days
+    };
+
+    $('#chatRoutinePreview').innerHTML=
+      '<div class="panel"><h3>'+esc(pendingChatRoutine.name)+'</h3>'+
+      days.map((d,i)=>
+        '<h3>'+esc(d.name)+'</h3><ul>'+
+        d.items.map(x=>
+          '<li>'+esc(x[1])+' — '+x[2]+' series × '+esc(x[3])+
+          ' ('+esc(x[0])+')</li>'
+        ).join('')+
+        '</ul>'
+      ).join('')+'</div>';
+
+    $('#confirmChatRoutine').disabled=false;
+
+  }catch(e){
+    pendingChatRoutine=null;
+    $('#confirmChatRoutine').disabled=true;
+    $('#chatRoutinePreview').textContent='No se pudo validar: '+e.message;
+  }
+};
+
+$('#confirmChatRoutine').onclick=async()=>{
+  if(!pendingChatRoutine)return;
+
+  try{
+    syncActiveRoutine();
+
+    const routine={
+      id:'rutina-'+Date.now(),
+      name:pendingChatRoutine.name,
+      days:pendingChatRoutine.days
+    };
+
+    data.routines.push(routine);
+    data.activeRoutineId=routine.id;
+    data.routine=routine.days;
+
+    await save();
+
+    renderRoutineSelectors();
+    renderDaySelect();
+    renderWorkout();
+    renderAll();
+
+    $('#chatImportModal').classList.remove('open');
+
+    alert('¡Rutina importada y guardada correctamente!');
+
+  }catch(e){
+    alert('No se pudo guardar la rutina: '+e.message);
+  }
+};
 $('#closeSettings').onclick=()=>$('#settingsModal').classList.remove('open');
   function renderAll(){renderHistory();renderWeight();renderProgress();renderRoutine()}document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('primary'));b.classList.add('primary');document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));$('#'+b.dataset.tab).classList.add('active')});$('#exportBtn').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='rugby-gym-tracker-copia.json';a.click()};$('#importFile').onchange=e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader;r.onload=()=>{try{data=JSON.parse(r.result);save();renderDaySelect();renderWorkout();renderAll();alert('Copia cargada.')}catch{alert('No se pudo leer el archivo.')}};r.readAsText(f)};
 </script></body></html>

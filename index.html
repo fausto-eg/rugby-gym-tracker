@@ -50,8 +50,38 @@
       <h2>Agregar rutina con ChatGPT</h2>
       <button id="closeChatImport">Cerrar</button>
     </div>
-    <p class="hint">No necesitás copiar códigos ni saber qué es un JSON. Pegá la rutina como te la escribió ChatGPT, con los días, ejercicios, series y repeticiones.</p>
-    <div class="warning"><b>Ejemplo de cómo puede venir:</b><br>
+    <p class="hint">¿Tenés una rutina hecha con ChatGPT? Seguí estos 3 pasos. No necesitás saber qué es un JSON ni copiar códigos.</p>
+
+    <div class="panel" style="background:#edf5fa;border-color:#d5e5ef">
+      <div class="row" style="align-items:flex-start">
+        <span class="block">PASO 1</span>
+        <div style="flex:1;min-width:0">
+          <b>Pedile a ChatGPT que prepare la rutina</b>
+          <p class="hint">Copiá esta instrucción y pegala en una conversación con ChatGPT. Después pedile la rutina que querés cargar.</p>
+          <button class="primary" id="copyRoutinePrompt">Copiar instrucción para ChatGPT</button>
+          <p class="hint" id="copyRoutinePromptStatus" role="status"></p>
+        </div>
+      </div>
+      <div class="divider" style="height:1px;background:#d5e5ef;margin:14px 0"></div>
+      <div class="row" style="align-items:flex-start">
+        <span class="block">PASO 2</span>
+        <div style="flex:1;min-width:0">
+          <b>Copiá la rutina que te responda</b>
+          <p class="hint">Cuando ChatGPT te muestre los días y ejercicios, copiá toda la respuesta.</p>
+          <a href="https://chatgpt.com/" target="_blank" rel="noopener" style="color:var(--blue)">Abrir ChatGPT</a>
+        </div>
+      </div>
+      <div class="divider" style="height:1px;background:#d5e5ef;margin:14px 0"></div>
+      <div class="row" style="align-items:flex-start">
+        <span class="block">PASO 3</span>
+        <div style="flex:1;min-width:0">
+          <b>Pegala acá y guardala</b>
+          <p class="hint">Pegá el texto en el cuadro de abajo, tocá «Revisar rutina» y, si está todo bien, elegí «Guardar esta rutina».</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="warning"><b>Así tiene que verse la respuesta:</b><br>
       Rutina: Mi rutina<br>
       Día 1 — Pecho y espalda<br>
       Press banca — 3 x 8-10<br>
@@ -59,9 +89,9 @@
       Día 2 — Piernas<br>
       Sentadillas — 4 x 8
     </div>
-    <label for="chatRoutineJson"><b>Pegá acá la rutina</b></label>
-    <textarea id="chatRoutineJson" rows="10" style="width:100%;margin:10px 0" placeholder="Pegá aquí el texto completo que te dio ChatGPT..."></textarea>
-    <p class="hint">También podés pegar el formato JSON anterior: la aplicación lo reconoce automáticamente.</p>
+    <label for="chatRoutineJson"><b>Pegá acá la rutina completa</b></label>
+    <textarea id="chatRoutineJson" rows="9" style="width:100%;margin:10px 0" placeholder="Mantené presionado y elegí Pegar, o usá Ctrl+V / Cmd+V..."></textarea>
+    <p class="hint">La aplicación también acepta rutinas en el formato anterior (JSON).</p>
     <div class="row">
       <button class="primary" id="validateChatRoutine">Revisar rutina</button>
     </div>
@@ -471,6 +501,17 @@ $('#importChatRoutine').onclick=()=>{
   pendingChatRoutine=null;
 };
 $('#closeChatImport').onclick=()=>$('#chatImportModal').classList.remove('open');
+
+const routinePrompt='Quiero que prepares una rutina para importar a Rugby Gym Tracker. Cuando te indique los días y ejercicios, devolveme la rutina en texto simple, NO en JSON ni en tablas. Usá exactamente este formato:\\nRutina: Nombre de la rutina\\nDía 1 — Nombre del día\\nPress banca — 3 x 8-10\\nRemo con barra — 3 x 10\\nDía 2 — Nombre del día\\nSentadillas — 4 x 8\\nCada ejercicio debe ir en una línea con el formato: Nombre del ejercicio — cantidad de series x repeticiones. Separá cada día con un título que empiece con Día 1, Día 2, etc. No agregues explicaciones antes ni después de la rutina.';
+$('#copyRoutinePrompt').onclick=async()=>{
+  const status=$('#copyRoutinePromptStatus');
+  try{
+    await navigator.clipboard.writeText(routinePrompt);
+    status.textContent='¡Instrucción copiada! Ahora abrí ChatGPT, pegala y escribí qué rutina necesitás.';
+  }catch(e){
+    status.textContent='No se pudo copiar automáticamente. Podés seleccionar y copiar la instrucción desde el botón nuevamente o pedir ayuda.';
+  }
+};
 
 function parsePlainRoutine(raw){
   const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);

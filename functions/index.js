@@ -1,7 +1,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
-const { getFirestore } = require("firebase-admin/firestore");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 
 initializeApp();
 
@@ -54,6 +54,32 @@ exports.deleteUserCompletely = onCall({ region: "us-central1" }, async (request)
     });
 
     if (batchWrites) await batch.commit();
+
+    // Si el usuario eliminado era entrenador, retirar también las rutinas
+    // que ese entrenador había asignado a otros jugadores.
+    const usersSnap = await db.collection("users").get();
+    let cleanupBatch = db.batch();
+    let cleanupCount = 0;
+    for (const userDoc of usersSnap.docs) {
+      if (userDoc.id === targetUid) continue;
+      const appDataRef = userDoc.ref.collection("appData").doc("main");
+      const appDataSnap = await appDataRef.get();
+      if (appDataSnap.exists && appDataSnap.get("assignedRoutineBy") === targetUid) {
+        cleanupBatch.update(appDataRef, {
+          assignedRoutine: FieldValue.delete(),
+          assignedRoutineBy: FieldValue.delete(),
+          assignedRoutineId: FieldValue.delete(),
+          assignedRoutineAt: FieldValue.delete()
+        });
+        cleanupCount++;
+        if (cleanupCount === 450) {
+          await cleanupBatch.commit();
+          cleanupBatch = db.batch();
+          cleanupCount = 0;
+        }
+      }
+    }
+    if (cleanupCount) await cleanupBatch.commit();
 
     // recursiveDelete también elimina appData y cualquier subcolección del usuario.
     const userRef = db.doc(`users/${targetUid}`);

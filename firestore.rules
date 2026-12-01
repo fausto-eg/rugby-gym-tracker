@@ -31,10 +31,10 @@ service cloud.firestore {
      || assignedToTrainer(userId);
     allow create: if isAdmin()
      || (signedIn() && request.auth.uid == userId && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active')
-     || (assignedToTrainer(userId) && request.resource.data.keys().hasOnly(['assignedRoutine','assignedRoutineBy','assignedRoutineAt']));
+     || (assignedToTrainer(userId) && request.resource.data.keys().hasOnly(['assignedRoutine','assignedRoutineBy','assignedRoutineId','assignedRoutineAt']));
     allow update: if isAdmin()
      || (signedIn() && request.auth.uid == userId && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active')
-     || (assignedToTrainer(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRoutine','assignedRoutineBy','assignedRoutineAt']));
+     || (assignedToTrainer(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRoutine','assignedRoutineBy','assignedRoutineId','assignedRoutineAt']));
     allow delete: if isAdmin()
      || (signedIn() && request.auth.uid == userId && get(/databases/$(database)/documents/users/$(userId)).data.status == 'active');
    }

@@ -122,6 +122,18 @@ function normalizeRoutines(){
   if(!Array.isArray(data.sessions))data.sessions=[];
   if(!Array.isArray(data.weights))data.weights=[];
 }
+ function syncActiveRoutine(){
+  if(!Array.isArray(data.routines)) data.routines=[];
+
+  const active=data.routines.find(
+    r=>r.id===data.activeRoutineId
+  );
+
+  if(active){
+    active.days=Array.isArray(data.routine)
+      ?data.routine:[];
+  }
+}
 async function chooseRoutine(id){syncActiveRoutine();const target=data.routines.find(r=>r.id===id);if(!target)return;data.activeRoutineId=id;data.routine=target.days;await save();renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();}
 
 async function loadCloudData(user){

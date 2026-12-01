@@ -128,7 +128,65 @@ async function showTrainerPlayers(){
   const valid=players.filter(Boolean);
   root.innerHTML=valid.length?valid.map(p=>'<div class="user-row"><div><b>'+esc(p.displayName||p.email||p.id)+'</b><small>'+esc(p.email||'Jugador asignado')+'</small></div><div class="row"><button class="primary" data-assign-routine="'+esc(p.id)+'">Asignar rutina</button><button data-view-player="'+esc(p.id)+'">Ver progreso</button></div></div>').join(''):'<div class="empty">No se encontraron los perfiles asignados.</div>';
   root.querySelectorAll('[data-view-player]').forEach(b=>b.onclick=()=>loadTrainerPlayer(b.dataset.viewPlayer));
-  root.querySelectorAll('[data-assign-routine]').forEach(b=>b.onclick=async()=>{const playerId=b.dataset.assignRoutine;if(!Array.isArray(data.routine)||!data.routine.length)return alert('Primero configurá una rutina en tu cuenta.');if(!confirm('¿Asignar tu rutina actual a este jugador? Se conservarán sus sesiones y registros de peso.'))return;b.disabled=true;try{const selected=data.routines.find(r=>r.id===data.activeRoutineId);await setDoc(doc(db,'users',playerId,'appData','main'),{assignedRoutine:JSON.stringify({name:selected?.name||'Rutina del entrenador',days:data.routine}),assignedRoutineBy:auth.currentUser.uid,assignedRoutineAt:serverTimestamp()},{merge:true});alert('Rutina asignada correctamente.');}catch(e){alert('No se pudo asignar la rutina: '+e.message)}finally{b.disabled=false}});
+  root.querySelectorAll('[data-assign-routine]').forEach(b=>b.onclick=async()=>{
+  const playerId=b.dataset.assignRoutine;
+  const routines=Array.isArray(data.routines)?data.routines:[];
+
+  if(!routines.length){
+    alert('Primero creá o importá una rutina.');
+    return;
+  }
+
+  const options=routines.map((r,i)=>
+    (i+1)+'. '+r.name
+  ).join('\n');
+
+  const answer=prompt(
+    'Elegí la rutina que querés asignar escribiendo su número:\n\n'+options
+  );
+
+  if(answer===null)return;
+
+  const index=Number(answer)-1;
+
+  if(!Number.isInteger(index)||index<0||index>=routines.length){
+    alert('Número de rutina inválido.');
+    return;
+  }
+
+  const selected=routines[index];
+
+  if(!Array.isArray(selected.days)||!selected.days.length){
+    alert('La rutina seleccionada no tiene días configurados.');
+    return;
+  }
+
+  if(!confirm('¿Asignar "'+selected.name+'" a este jugador? Se conservarán sus entrenamientos y registros de peso.'))return;
+
+  b.disabled=true;
+
+  try{
+    await setDoc(
+      doc(db,'users',playerId,'appData','main'),
+      {
+        assignedRoutine:JSON.stringify({
+          name:selected.name,
+          days:selected.days
+        }),
+        assignedRoutineBy:auth.currentUser.uid,
+        assignedRoutineAt:serverTimestamp()
+      },
+      {merge:true}
+    );
+
+    alert('Rutina "'+selected.name+'" asignada correctamente.');
+
+  }catch(e){
+    alert('No se pudo asignar la rutina: '+e.message);
+  }finally{
+    b.disabled=false;
+  }
+});
  }catch(e){root.textContent='No se pudieron cargar los jugadores: '+e.message}
 }
 async function loadTrainerPlayer(uid){

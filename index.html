@@ -424,7 +424,10 @@ async function removeRoutineAssignments(routine){
         assignedRoutineId:deleteField(),
         assignedRoutineAt:deleteField()
       };
-      if(cloud.assignmentId)changes.revokedAssignmentIds=arrayUnion(cloud.assignmentId);
+      if(cloud.assignmentId){
+        changes.revokedAssignmentIds=arrayUnion(cloud.assignmentId);
+        changes.assignmentId=deleteField();
+      }
       await updateDoc(ref,changes);
       removed++;
     }

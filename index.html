@@ -123,35 +123,62 @@ function normalizeRoutines(){
   if(!Array.isArray(data.weights))data.weights=[];
 }
 async function chooseRoutine(id){syncActiveRoutine();const target=data.routines.find(r=>r.id===id);if(!target)return;data.activeRoutineId=id;data.routine=target.days;await save();renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();}
+
 async function loadCloudData(user){
- currentUser=user;cloudReady=false;
- const ref=doc(db,'users',user.uid,'appData','main'),snap=await getDoc(ref);
- if(auth.currentUser?.uid!==user.uid)return;
- let cloud={};
- if(snap.exists()){
-  cloud=snap.data();
-  if(typeof cloud.payload==='string')data=JSON.parse(cloud.payload);
-  else{
-   data={routine:Array.isArray(cloud.routine)?cloud.routine.map(({kind,...day})=>day):[],sessions:Array.isArray(cloud.sessions)?cloud.sessions:[],weights:Array.isArray(cloud.weights)?cloud.weights:[]};
-   await setDoc(ref,{payload:JSON.stringify(data),updatedAt:serverTimestamp()},{merge:true});
-  }
- }else{
-  const local=JSON.parse(localStorage.getItem(localDataKey(user.uid))||'null');
-  if(local&&Array.isArray(local.routine))data=local;
-  data={routine:[],routines:[],activeRoutineId:null,sessions:[],weights:[]};
-  }
+  currentUser=user;
+  cloudReady=false;
+
+  const ref=doc(db,'users',user.uid,'appData','main');
+  const snap=await getDoc(ref);
+
   if(auth.currentUser?.uid!==user.uid)return;
-  await setDoc(ref,{payload:JSON.stringify(data),createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
- }
- if(auth.currentUser?.uid!==user.uid)return;
- normalizeRoutines();
- let assignedChanged=false;
- if(!data.routinesResetV1){data.routines=[];data.activeRoutineId=null;data.routine=[];data.routinesResetV1=true;assignedChanged=true;}
- 
- localStorage.setItem(localDataKey(user.uid),JSON.stringify(data));
- cloudReady=true;
- if(assignedChanged)await save();
+
+  if(snap.exists()){
+    const cloud=snap.data();
+
+    if(typeof cloud.payload==='string'){
+      data=JSON.parse(cloud.payload);
+    }else{
+      data={
+        routine:Array.isArray(cloud.routine)
+          ?cloud.routine.map(({kind,...day})=>day):[],
+        routines:[],
+        activeRoutineId:null,
+        sessions:Array.isArray(cloud.sessions)?cloud.sessions:[],
+        weights:Array.isArray(cloud.weights)?cloud.weights:[]
+      };
+    }
+  }else{
+    const local=JSON.parse(
+      localStorage.getItem(localDataKey(user.uid))||'null'
+    );
+
+    data=local&&typeof local==='object'
+      ?local
+      :{sessions:[],weights:[]};
+  }
+
+  if(auth.currentUser?.uid!==user.uid)return;
+
+  if(!data.routinesResetV1){
+    data.routines=[];
+    data.activeRoutineId=null;
+    data.routine=[];
+    data.routinesResetV1=true;
+  }
+
+  normalizeRoutines();
+
+  localStorage.setItem(localDataKey(user.uid),JSON.stringify(data));
+
+  cloudReady=true;
+
+  await setDoc(ref,{
+    payload:JSON.stringify(data),
+    updatedAt:serverTimestamp()
+  },{merge:true});
 }
+
 const save=()=>{syncActiveRoutine();if(currentUser)localStorage.setItem(localDataKey(currentUser.uid),JSON.stringify(data));if(currentUser&&cloudReady)return setDoc(doc(db,'users',currentUser.uid,'appData','main'),{payload:JSON.stringify(data),updatedAt:serverTimestamp()}).catch(e=>{console.error('Error al sincronizar con Firestore:',e);alert('Los cambios quedaron guardados en este navegador, pero no se pudieron sincronizar con Firestore: '+e.message);throw e});return Promise.resolve()};
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function dateNice(d){return new Date(d+'T12:00:00').toLocaleDateString('es-AR',{day:'2-digit',month:'short',year:'numeric'})}
 function init(){normalizeRoutines();$('#workoutDate').value=today;$('#bwDate').value=today;renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();}
@@ -201,6 +228,7 @@ function renderRoutine(){
   }
   view.innerHTML=data.routine.map(d=>`<h3>${esc(d.name)}</h3><table><thead><tr><th>Bloque</th><th>Ejercicio</th><th>Series × reps</th></tr></thead><tbody>${d.items.map(x=>`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td>${x[2]} × ${esc(x[3])}</td></tr>`).join('')}</tbody></table>`).join('');
 }
+ function renderEditor(){
  const count=$('#routineDayCount');count.value=String(data.routine.length);
  $('#routineEditor').innerHTML=data.routine.map((d,di)=>`<div class="panel" style="margin-top:14px"><div class="row space"><h3 style="margin:0">Día ${di+1}</h3><button type="button" data-remove-day="${di}">Eliminar día</button></div><label>Nombre del día</label><input style="width:100%;margin:7px 0 12px" value="${esc(d.name)}" data-day-name="${di}" placeholder="Ej. Torso, Piernas, Fuerza"><div style="overflow-x:auto"><table><thead><tr><th>Tipo / bloque</th><th>Ejercicio</th><th>Series</th><th>Repeticiones</th><th></th></tr></thead><tbody>${d.items.map((x,xi)=>`<tr><td><select data-r="${di}" data-i="${xi}" data-f="0"><option value="Individual" ${x[0]==='Individual'?'selected':''}>Individual</option>${['A1','A2','B1','B2','C1','C2','D1','D2','E1','E2'].map(v=>`<option value="${v}" ${x[0]===v?'selected':''}>${v} · Biserie</option>`).join('')}</select></td><td><input style="min-width:180px" value="${esc(x[1])}" data-r="${di}" data-i="${xi}" data-f="1" placeholder="Nombre del ejercicio"></td><td><input type="number" min="1" value="${x[2]}" data-r="${di}" data-i="${xi}" data-f="2"></td><td><input style="min-width:100px" value="${esc(x[3])}" data-r="${di}" data-i="${xi}" data-f="3" placeholder="8–12"></td><td><button type="button" data-remove-exercise="${di},${xi}">×</button></td></tr>`).join('')}</tbody></table></div><button type="button" style="margin-top:10px" data-add-exercise="${di}">+ Agregar ejercicio</button></div>`).join('');
  document.querySelectorAll('[data-remove-day]').forEach(b=>b.onclick=()=>{if(data.routine.length<=1)return alert('La rutina debe tener al menos un día.');data.routine.splice(Number(b.dataset.removeDay),1);renderEditor()});

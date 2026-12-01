@@ -473,26 +473,26 @@ $('#importChatRoutine').onclick=()=>{
 $('#closeChatImport').onclick=()=>$('#chatImportModal').classList.remove('open');
 
 function parsePlainRoutine(raw){
-  const lines=raw.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+  const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   let name='Rutina importada',days=[],current=null;
-  const startDay=line=>/^(?:[-*•]\\s*)?(?:día|dia|day)\\s*\\d*\\s*[:—–-]?\\s*(.*)$/i.exec(line);
+  const startDay=line=>/^(?:[-*•]\s*)?(?:día|dia|day)\s*\d*\s*[:—–-]?\s*(.*)$/i.exec(line);
   for(let line of lines){
-    line=line.replace(/^[-*•▪]\\s*/,'').replace(/^\\d+[.)]\\s*/,'');
-    const titleMatch=/^(?:rutina|nombre)\\s*:\\s*(.+)$/i.exec(line);
+    line=line.replace(/^[-*•▪]\s*/,'').replace(/^\d+[.)]\s*/,'');
+    const titleMatch=/^(?:rutina|nombre)\s*:\s*(.+)$/i.exec(line);
     if(titleMatch&&!current){name=titleMatch[1].trim();continue;}
     const dayMatch=startDay(line);
     if(dayMatch){
       current={name:dayMatch[1].trim()||('Día '+(days.length+1)),items:[]};
       days.push(current);continue;
     }
-    const exerciseMatch=/^(?:\\[(A\\d|B\\d|C\\d|D\\d|E\\d)\\]\\s*)?(.+?)\\s*(?:—|–|:)\\s*(\\d+)\\s*(?:series?\\s*)?[x×]\\s*(.+)$/i.exec(line)
-      || /^(?:\\[(A\\d|B\\d|C\\d|D\\d|E\\d)\\]\\s*)?(.+?)\\s+(\\d+)\\s*[x×]\\s*(.+)$/i.exec(line);
+    const exerciseMatch=/^(?:\[(A\d|B\d|C\d|D\d|E\d)\]\s*)?(.+?)\s*(?:—|–|:)\s*(\d+)\s*(?:series?\s*)?[x×]\s*(.+)$/i.exec(line)
+      || /^(?:\[(A\d|B\d|C\d|D\d|E\d)\]\s*)?(.+?)\s+(\d+)\s*[x×]\s*(.+)$/i.exec(line);
     if(exerciseMatch){
       if(!current){current={name:'Día 1',items:[]};days.push(current);}
       const block=exerciseMatch[1]||'Individual';
       const exercise=exerciseMatch[2].trim().replace(/[,:—–-]+$/,'');
       const sets=Number(exerciseMatch[3]);
-      const reps=exerciseMatch[4].replace(/\\s*(?:repeticiones|reps?)\\.?$/i,'').trim();
+      const reps=exerciseMatch[4].replace(/\s*(?:repeticiones|reps?)\.?$/i,'').trim();
       if(exercise&&sets>0&&reps)current.items.push([block,exercise,sets,reps]);
     }
   }
@@ -506,8 +506,10 @@ $('#validateChatRoutine').onclick=()=>{
   try{
     const raw=$('#chatRoutineJson').value.trim();
     if(!raw)throw new Error('Primero pegá el texto de tu rutina.');
-    let obj,clean=raw.replace(/^\\uFEFF/,'').replace(/^\\s*\`\`\`(?:json)?\\s*/i,'').replace(/\\s*\`\`\`\\s*$/,'');
-    if(clean.startsWith('{')){
+    let obj,clean=raw.replace(/^\uFEFF/,'');
+    const fence=String.fromCharCode(96).repeat(3);
+    if(clean.startsWith(fence))clean=clean.slice(fence.length).replace(/^json\s*/i,'').replace(new RegExp('\\s*'+fence+'\\s*$'),'');
+    if(clean.trim().startsWith('{')){
       obj=JSON.parse(clean);
       if(!obj.name||typeof obj.name!=='string')throw new Error('El formato de la rutina no tiene nombre.');
       if(!Array.isArray(obj.days)||obj.days.length<1||obj.days.length>7)throw new Error('La rutina debe tener entre 1 y 7 días.');
@@ -546,23 +548,6 @@ $('#confirmChatRoutine').onclick=async()=>{
     $('#chatImportModal').classList.remove('open');
     alert('¡Rutina importada y guardada correctamente!');
   }catch(e){alert('No se pudo guardar la rutina: '+e.message);}
-};
-tine=routine.days;
-
-    await save();
-
-    renderRoutineSelectors();
-    renderDaySelect();
-    renderWorkout();
-    renderAll();
-
-    $('#chatImportModal').classList.remove('open');
-
-    alert('¡Rutina importada y guardada correctamente!');
-
-  }catch(e){
-    alert('No se pudo guardar la rutina: '+e.message);
-  }
 };
 $('#closeSettings').onclick=()=>$('#settingsModal').classList.remove('open');
   function renderAll(){renderHistory();renderWeight();renderProgress();renderRoutine()}document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.remove('primary'));b.classList.add('primary');document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));$('#'+b.dataset.tab).classList.add('active')});$('#exportBtn').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='rugby-gym-tracker-copia.json';a.click()};$('#importFile').onchange=e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader;r.onload=()=>{try{data=JSON.parse(r.result);save();renderDaySelect();renderWorkout();renderAll();alert('Copia cargada.')}catch{alert('No se pudo leer el archivo.')}};r.readAsText(f)};

@@ -233,7 +233,7 @@ const defaults={routine:[
 {name:'Día 4 — Complementario: hombros, brazos y torso',items:[['A1','Elevaciones laterales',3,'12–15'],['A2','Sentadilla hack',3,'10–12'],['B1','Press de pecho en máquina',3,'10–12'],['B2','Curl femoral acostado',3,'12–15'],['C1','Curl de bíceps con barra',3,'10–12'],['C2','Tríceps con cuerda',3,'10–12'],['D1','Vuelos posteriores con mancuernas',3,'12–15'],['D2','Abductores en máquina',2,'15']]},
 {name:'Día 5 — Complementario: piernas',items:[['A1','Sentadilla hack',3,'10–12'],['A2','Jalón al pecho',3,'10–12'],['B1','Peso muerto rumano con mancuernas',3,'10–12'],['B2','Curl de bíceps martillo',2,'12'],['C1','Extensión de cuádriceps',3,'12–15'],['C2','Tríceps con cuerda',2,'12']]}
 ]};
-const $=s=>document.querySelector(s), today=new Date().toISOString().slice(0,10);let data={routine:[],sessions:[],weights:[]};const localDataKey=uid=>'rugbyTracker:'+uid;let currentUser=null,cloudReady=false;
+const $=s=>document.querySelector(s), today=new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,10);let data={routine:[],sessions:[],weights:[]};const localDataKey=uid=>'rugbyTracker:'+uid;let currentUser=null,cloudReady=false;
 function normalizeRoutines(){
   if(!Array.isArray(data.routines))data.routines=[];
   data.routines=data.routines.filter(r=>r&&typeof r.id==='string');

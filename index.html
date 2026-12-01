@@ -450,7 +450,7 @@ function renderRoutineSelectors(){
  const active=data.routines.find(r=>r.id===data.activeRoutineId),t=$('#routineTitle');
  if(t)t.value=active?.name||'';
  ['#editRoutine','#deleteNamedRoutine','#renameRoutine'].forEach(id=>{const el=$(id);if(el)el.disabled=!!active?.isAssigned});
- $('#newRoutine').disabled=!canAddRoutine();
+ $('#newRoutine').disabled=data.routines.length>=routineLimit();
 }
 function renderWorkout(){
   const form=$('#workoutForm');

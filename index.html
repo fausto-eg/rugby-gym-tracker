@@ -104,7 +104,7 @@
   <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, collection, getDocs, updateDoc, deleteDoc, deleteField, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs, updateDoc, deleteDoc, deleteField, serverTimestamp, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyDo-CDZi6NRgTMs-0BP29G1etr5cUG51Is",authDomain:"rugby-gym-tracker-privado.firebaseapp.com",projectId:"rugby-gym-tracker-privado",storageBucket:"rugby-gym-tracker-privado.firebasestorage.app",messagingSenderId:"599400600929",appId:"1:599400600929:web:65ff6171caef3bfdcfa120"};
 const firebaseApp=initializeApp(firebaseConfig),auth=getAuth(firebaseApp),db=getFirestore(firebaseApp);
 const authMsg=s=>{document.querySelector('#authMessage').textContent=s};
@@ -192,13 +192,20 @@ async function showTrainerPlayers(){
     await setDoc(
       doc(db,'users',playerId,'appData','main'),
       {
-        assignedRoutine:JSON.stringify({
-          name:selected.name,
-          days:selected.days
-        }),
-        assignedRoutineBy:auth.currentUser.uid,
-        assignedRoutineId:selected.id,
-        assignedRoutineAt:serverTimestamp()
+        ...(await (async()=>{
+          const playerRef=doc(db,'users',playerId,'appData','main');
+          const current=await getDoc(playerRef);
+          const previous=current.exists()?current.data():{};
+          const next={};
+          if(previous.assignmentId)next.revokedAssignmentIds=arrayUnion(previous.assignmentId);
+          const assignmentId=crypto.randomUUID();
+          next.assignedRoutine=JSON.stringify({name:selected.name,days:selected.days});
+          next.assignedRoutineBy=auth.currentUser.uid;
+          next.assignedRoutineId=selected.id;
+          next.assignmentId=assignmentId;
+          next.assignedRoutineAt=serverTimestamp();
+          return next;
+        })())
       },
       {merge:true}
     );
@@ -219,11 +226,16 @@ async function loadTrainerPlayer(uid){
   const [profileSnap,dataSnap]=await Promise.all([getDoc(doc(db,'users',uid)),getDoc(doc(db,'users',uid,'appData','main'))]);
   if(!profileSnap.exists()){detail.innerHTML='<div class="panel">No se encontró el jugador.</div>';return}
   const profile=profileSnap.data(),payload=dataSnap.exists()?dataSnap.data().payload:null,playerData=typeof payload==='string'?JSON.parse(payload):{};
-  const sessions=Array.isArray(playerData.sessions)?playerData.sessions:[],weights=Array.isArray(playerData.weights)?playerData.weights:[];
+  const assignedId=dataSnap.exists()?dataSnap.data().assignmentId:null;
+  const assignedBy=dataSnap.exists()?dataSnap.data().assignedRoutineBy:null;
+  const activeForThisTrainer=!!assignedId&&assignedBy===auth.currentUser.uid&&typeof dataSnap.data().assignedRoutine==='string';
+  const allSessions=Array.isArray(playerData.sessions)?playerData.sessions:[];
+  const sessions=activeForThisTrainer?allSessions.filter(x=>x.assignmentId===assignedId):[];
+  const weights=Array.isArray(playerData.weights)?playerData.weights:[];
   const recentCutoff=new Date(Date.now()-30*86400000).toISOString().slice(0,10),recentSessions=sessions.filter(x=>(x.date||'')>=recentCutoff),lastSession=[...sessions].sort((x,y)=>(y.date||'').localeCompare(x.date||''))[0];
   const daysSinceLast=lastSession?Math.floor((new Date(today+'T12:00:00')-new Date(lastSession.date+'T12:00:00'))/86400000):null;
   const exerciseNames=[...new Set(sessions.flatMap(s=>(s.exercises||[]).map(e=>e.name)))].sort();
-  detail.innerHTML='<div class="panel"><h2>'+esc(profile.displayName||profile.email||'Jugador')+'</h2><div class="grid"><div class="card"><span class="label">Entrenamientos</span><strong>'+sessions.length+'</strong></div><div class="card"><span class="label">Registros de peso</span><strong>'+weights.length+'</strong></div><div class="card"><span class="label">Último peso</span><strong>'+(weights.length?Number(weights[weights.length-1].kg).toFixed(1)+' kg':'—')+'</strong></div></div><div class="grid"><div class="card"><span class="label">Últimos 30 días</span><strong>'+recentSessions.length+'</strong><span class="hint">entrenamientos</span></div><div class="card"><span class="label">Último entrenamiento</span><strong style="font-size:17px">'+(lastSession?dateNice(lastSession.date):'—')+'</strong><span class="hint">'+(lastSession?esc(lastSession.routineName||lastSession.day||''):'Sin actividad')+'</span></div><div class="card"><span class="label">Continuidad</span><strong style="font-size:17px">'+(daysSinceLast===null?'Sin actividad':daysSinceLast===0?'Entrenó hoy':daysSinceLast+' días sin entrenar')+'</strong><span class="hint">'+(daysSinceLast!==null&&daysSinceLast>=7?'Conviene revisar su continuidad.':'Actividad reciente')+'</span></div></div><h3>Progreso por ejercicio</h3><div class="row"><label for="trainerExerciseSelect">Ejercicio</label><select id="trainerExerciseSelect">'+exerciseNames.map(e=>'<option value="'+esc(e)+'">'+esc(e)+'</option>').join('')+'</select></div><div id="trainerExerciseChart" class="chart"></div><div id="trainerExerciseStats" class="hint"></div><h3>Historial de entrenamientos</h3>'+(sessions.length?'<table><thead><tr><th>Fecha</th><th>Rutina</th><th>Ejercicios y series</th></tr></thead><tbody>'+sessions.map(s=>'<tr><td>'+esc(s.date||'')+'</td><td>'+esc(s.routineName||'Rutina')+' · '+esc(s.day||'')+'</td><td>'+((s.exercises||[]).map(e=>esc(e.name)+': '+(e.sets||[]).map(z=>(z.kg||'—')+' kg × '+(z.reps||'—')).join(', ')).join('<br>'))+'</td></tr>').join('')+'</tbody></table>':'<p class="hint">Todavía no hay entrenamientos registrados.</p>')+'<h3>Historial de peso corporal</h3>'+(weights.length?'<table><thead><tr><th>Fecha</th><th>Peso</th></tr></thead><tbody>'+[...weights].reverse().map(w=>'<tr><td>'+esc(w.date||'')+'</td><td>'+Number(w.kg).toFixed(1)+' kg</td></tr>').join('')+'</tbody></table>':'<p class="hint">Todavía no hay registros de peso.</p>')+'</div>';
+  detail.innerHTML='<div class="panel"><h2>'+esc(profile.displayName||profile.email||'Jugador')+'</h2>'+(!activeForThisTrainer?'<p class="hint">Este jugador no tiene actualmente una rutina asignada por vos. No se muestran entrenamientos de otras rutinas o asignaciones.</p>':'<p class="hint">Mostrando únicamente el progreso de la asignación vigente.</p>')+'<div class="grid"><div class="card"><span class="label">Entrenamientos</span><strong>'+sessions.length+'</strong></div><div class="card"><span class="label">Registros de peso</span><strong>'+weights.length+'</strong></div><div class="card"><span class="label">Último peso</span><strong>'+(weights.length?Number(weights[weights.length-1].kg).toFixed(1)+' kg':'—')+'</strong></div></div><div class="grid"><div class="card"><span class="label">Últimos 30 días</span><strong>'+recentSessions.length+'</strong><span class="hint">entrenamientos</span></div><div class="card"><span class="label">Último entrenamiento</span><strong style="font-size:17px">'+(lastSession?dateNice(lastSession.date):'—')+'</strong><span class="hint">'+(lastSession?esc(lastSession.routineName||lastSession.day||''):'Sin actividad')+'</span></div><div class="card"><span class="label">Continuidad</span><strong style="font-size:17px">'+(daysSinceLast===null?'Sin actividad':daysSinceLast===0?'Entrenó hoy':daysSinceLast+' días sin entrenar')+'</strong><span class="hint">'+(daysSinceLast!==null&&daysSinceLast>=7?'Conviene revisar su continuidad.':'Actividad reciente')+'</span></div></div><h3>Progreso por ejercicio</h3><div class="row"><label for="trainerExerciseSelect">Ejercicio</label><select id="trainerExerciseSelect">'+exerciseNames.map(e=>'<option value="'+esc(e)+'">'+esc(e)+'</option>').join('')+'</select></div><div id="trainerExerciseChart" class="chart"></div><div id="trainerExerciseStats" class="hint"></div><h3>Historial de entrenamientos</h3>'+(sessions.length?'<table><thead><tr><th>Fecha</th><th>Rutina</th><th>Ejercicios y series</th></tr></thead><tbody>'+sessions.map(s=>'<tr><td>'+esc(s.date||'')+'</td><td>'+esc(s.routineName||'Rutina')+' · '+esc(s.day||'')+'</td><td>'+((s.exercises||[]).map(e=>esc(e.name)+': '+(e.sets||[]).map(z=>(z.kg||'—')+' kg × '+(z.reps||'—')).join(', ')).join('<br>'))+'</td></tr>').join('')+'</tbody></table>':'<p class="hint">Todavía no hay entrenamientos registrados.</p>')+'<h3>Historial de peso corporal</h3>'+(weights.length?'<table><thead><tr><th>Fecha</th><th>Peso</th></tr></thead><tbody>'+[...weights].reverse().map(w=>'<tr><td>'+esc(w.date||'')+'</td><td>'+Number(w.kg).toFixed(1)+' kg</td></tr>').join('')+'</tbody></table>':'<p class="hint">Todavía no hay registros de peso.</p>')+'</div>';
   const drawTrainerExercise=()=>{
     const selected=document.querySelector('#trainerExerciseSelect').value;
     const points=sessions.filter(s=>(s.exercises||[]).some(e=>e.name===selected))
@@ -347,14 +359,38 @@ async function loadCloudData(user){
 
   normalizeRoutines();
 
+  // Procesar revocaciones de asignaciones antes de habilitar la app.
+  const revoked=Array.isArray(snap.data()?.revokedAssignmentIds)?snap.data().revokedAssignmentIds.filter(Boolean):[];
+  if(revoked.length){
+    data.sessions=data.sessions.filter(session=>!revoked.includes(session.assignmentId));
+    data.routines=data.routines.filter(r=>!r.isAssigned||!revoked.includes(r.assignmentId));
+    if(!data.routines.some(r=>r.id===data.activeRoutineId)){
+      data.activeRoutineId=data.routines[0]?.id||null;
+      data.routine=data.routines[0]?.days||[];
+    }
+  }
+
+  const assignment=snap.exists()&&typeof snap.data().assignedRoutine==='string'
+    ?{...snap.data(),parsed:JSON.parse(snap.data().assignedRoutine)}:null;
+  if(assignment?.parsed&&assignment.assignmentId&&assignment.assignedRoutineBy){
+    const assigned={
+      id:'assigned-'+assignment.assignmentId,
+      name:assignment.parsed.name||'Rutina asignada',
+      days:Array.isArray(assignment.parsed.days)?assignment.parsed.days:[],
+      isAssigned:true,
+      assignmentId:assignment.assignmentId,
+      assignedBy:assignment.assignedRoutineBy
+    };
+    data.routines=data.routines.filter(r=>!r.isAssigned||r.assignmentId===assigned.assignmentId);
+    const existing=data.routines.findIndex(r=>r.isAssigned&&r.assignmentId===assigned.assignmentId);
+    if(existing>=0)data.routines[existing]=assigned;else data.routines.push(assigned);
+  }
+
   localStorage.setItem(localDataKey(user.uid),JSON.stringify(data));
-
   cloudReady=true;
-
-  await setDoc(ref,{
-    payload:JSON.stringify(data),
-    updatedAt:serverTimestamp()
-  },{merge:true});
+  const sync={payload:JSON.stringify(data),updatedAt:serverTimestamp()};
+  if(revoked.length)sync.revokedAssignmentIds=arrayRemove(...revoked);
+  await setDoc(ref,sync,{merge:true});
 }
 
 const save=()=>{syncActiveRoutine();if(currentUser)localStorage.setItem(localDataKey(currentUser.uid),JSON.stringify(data));if(currentUser&&cloudReady)return setDoc(doc(db,'users',currentUser.uid,'appData','main'),{payload:JSON.stringify(data),updatedAt:serverTimestamp()}).catch(e=>{console.error('Error al sincronizar con Firestore:',e);alert('Los cambios quedaron guardados en este navegador, pero no se pudieron sincronizar con Firestore: '+e.message);throw e});return Promise.resolve()};
@@ -380,12 +416,14 @@ async function removeRoutineAssignments(routine){
       }catch(e){matches=false}
     }
     if(matches){
-      await updateDoc(ref,{
+      const changes={
         assignedRoutine:deleteField(),
         assignedRoutineBy:deleteField(),
         assignedRoutineId:deleteField(),
         assignedRoutineAt:deleteField()
-      });
+      };
+      if(cloud.assignmentId)changes.revokedAssignmentIds=arrayUnion(cloud.assignmentId);
+      await updateDoc(ref,changes);
       removed++;
     }
   }
@@ -401,7 +439,14 @@ function renderDaySelect(){
   }
   el.innerHTML=data.routine.map((d,i)=>`<option value="${i}">${esc(d.name)}</option>`).join('');
 }
-function renderRoutineSelectors(){const opts=data.routines.map(r=>`<option value="${esc(r.id)}" ${r.id===data.activeRoutineId?'selected':''}>${esc(r.name)}</option>`).join('');['#activeRoutineSelect','#routineManagerSelect'].forEach(q=>{const el=$(q);if(el)el.innerHTML=opts});const t=$('#routineTitle');if(t)t.value=data.routines.find(r=>r.id===data.activeRoutineId)?.name||'';}
+function renderRoutineSelectors(){
+ const opts=data.routines.map(r=>`<option value="${esc(r.id)}" ${r.id===data.activeRoutineId?'selected':''}>${esc(r.name)}${r.isAssigned?' · Asignada':''}</option>`).join('');
+ ['#activeRoutineSelect','#routineManagerSelect'].forEach(q=>{const el=$(q);if(el)el.innerHTML=opts});
+ const active=data.routines.find(r=>r.id===data.activeRoutineId),t=$('#routineTitle');
+ if(t)t.value=active?.name||'';
+ ['#editRoutine','#deleteNamedRoutine','#renameRoutine'].forEach(id=>{const el=$(id);if(el)el.disabled=!!active?.isAssigned});
+ $('#newRoutine').disabled=!canAddRoutine();
+}
 function renderWorkout(){
   const form=$('#workoutForm');
   if(!form)return;
@@ -420,7 +465,7 @@ function renderWorkout(){
 }
 function setHtml(){return `<div class="set"><input type="number" step="0.5" placeholder="kg"><input type="number" step="1" placeholder="reps"><button class="removeSet" title="Quitar">×</button></div>`}function setsHtml(n){return Array.from({length:n},setHtml).join('')}
 function getWorkout(){if(!Array.isArray(data.routine)||!data.routine.length)throw new Error('Primero creá una rutina.');let day=data.routine[$('#daySelect').value||0];return {id:Date.now(),date:$('#workoutDate').value,day:day.name,exercises:day.items.map((x,i)=>({block:x[0],name:x[1],target:`${x[2]} × ${x[3]}`,sets:[...$('#sets-'+i).querySelectorAll('.set')].map(s=>{let a=s.querySelectorAll('input');return {kg:Number(a[0].value)||null,reps:Number(a[1].value)||null}}).filter(s=>s.kg||s.reps)})).filter(e=>e.sets.length)}}
-$('#daySelect').onchange=renderWorkout;$('#activeRoutineSelect').onchange=()=>chooseRoutine($('#activeRoutineSelect').value).catch(e=>alert(e.message));$('#routineManagerSelect').onchange=()=>chooseRoutine($('#routineManagerSelect').value).catch(e=>alert(e.message));$('#saveWorkout').onclick=()=>{let w=getWorkout();if(!w.exercises.length)return alert('Cargá al menos una serie antes de guardar.');w.routineId=data.activeRoutineId;w.routineName=data.routines.find(r=>r.id===data.activeRoutineId)?.name||'Rutina';data.sessions.unshift(w);save();renderAll();alert('Sesión guardada en '+w.routineName+'.');};
+$('#daySelect').onchange=renderWorkout;$('#activeRoutineSelect').onchange=()=>chooseRoutine($('#activeRoutineSelect').value).catch(e=>alert(e.message));$('#routineManagerSelect').onchange=()=>chooseRoutine($('#routineManagerSelect').value).catch(e=>alert(e.message));$('#saveWorkout').onclick=async()=>{try{let w=getWorkout();if(!w.exercises.length)return alert('Cargá al menos una serie antes de guardar.');const active=data.routines.find(r=>r.id===data.activeRoutineId);w.routineId=data.activeRoutineId;w.routineName=active?.name||'Rutina';if(active?.isAssigned){w.assignmentId=active.assignmentId;w.assignmentTrainerUid=active.assignedBy;}data.sessions.unshift(w);await save();renderAll();alert('Sesión guardada en '+w.routineName+'.');}catch(e){alert('No se pudo guardar la sesión: '+e.message)}};
 function renderHistory(){let list=$('#historyList');if(!data.sessions.length){list.innerHTML='<div class="empty">Todavía no hay sesiones. Registrá la primera desde Entrenar.</div>';return}list.innerHTML=`<table><thead><tr><th>Fecha</th><th>Rutina</th><th>Sesión</th><th>Ejercicios</th><th></th></tr></thead><tbody>${data.sessions.map(s=>`<tr><td>${dateNice(s.date)}</td><td>${esc(s.routineName||'Rutina')}</td><td><b>${esc(s.day)}</b><br></td><td>${s.exercises.map(e=>`${esc(e.name)}: ${e.sets.map(x=>`${x.kg||'—'} kg × ${x.reps||'—'}`).join(', ')}`).join('<br>')}</td><td><button data-del-session="${s.id}">Borrar</button></td></tr>`).join('')}</tbody></table>`;document.querySelectorAll('[data-del-session]').forEach(b=>b.onclick=()=>{if(confirm('¿Borrar esta sesión?')){data.sessions=data.sessions.filter(s=>s.id!=b.dataset.delSession);save();renderAll()}})}
 $('#clearSessions').onclick=()=>{if(confirm('¿Borrar todas las sesiones? Esta acción no se puede deshacer.')){data.sessions=[];save();renderAll()}};
 $('#addWeight').onclick=()=>{let kg=Number($('#bwValue').value);if(!kg)return;data.weights.push({id:Date.now(),date:$('#bwDate').value,kg});data.weights.sort((a,b)=>a.date.localeCompare(b.date));save();$('#bwValue').value='';renderAll()};
@@ -468,7 +513,8 @@ function renderRoutine(){
     view.innerHTML='<div class="panel"><h3>Sin rutinas</h3><p>Todavía no tenés rutinas creadas.</p></div>';
     return;
   }
-  view.innerHTML=data.routine.map(d=>`<h3>${esc(d.name)}</h3><table><thead><tr><th>Bloque</th><th>Ejercicio</th><th>Series × reps</th></tr></thead><tbody>${d.items.map(x=>`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td>${x[2]} × ${esc(x[3])}</td></tr>`).join('')}</tbody></table>`).join('');
+  const active=data.routines.find(r=>r.id===data.activeRoutineId);
+  view.innerHTML=(active?.isAssigned?'<p class="warning">Esta rutina fue asignada por tu entrenador. Podés seleccionarla y registrar tus entrenamientos, pero no modificarla ni eliminarla.</p>':'')+data.routine.map(d=>`<h3>${esc(d.name)}</h3><table><thead><tr><th>Bloque</th><th>Ejercicio</th><th>Series × reps</th></tr></thead><tbody>${d.items.map(x=>`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td>${x[2]} × ${esc(x[3])}</td></tr>`).join('')}</tbody></table>`).join('');
 }
  function renderEditor(){
  const count=$('#routineDayCount');count.value=String(data.routine.length);
@@ -481,11 +527,12 @@ function renderRoutine(){
 }
 $('#routineDayCount').onchange=()=>{const n=Number($('#routineDayCount').value);while(data.routine.length<n)data.routine.push({name:'Nuevo día',items:[]});while(data.routine.length>n)data.routine.pop();renderEditor()};
 $('#addRoutineDay').onclick=()=>{if(data.routine.length>=7)return alert('Podés configurar hasta 7 días.');data.routine.push({name:'Nuevo día',items:[]});renderEditor()};
-$('#newRoutine').onclick=async()=>{if(!canAddRoutine())return;const name=prompt('Nombre de la nueva rutina:','Nueva rutina');if(!name||!name.trim())return;syncActiveRoutine();const id='rutina-'+Date.now();data.routines.push({id,name:name.trim(),days:[{name:'Día 1',items:[]}]});data.activeRoutineId=id;data.routine=data.routines.find(r=>r.id===id).days;try{await save();renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();alert('Rutina creada de forma independiente.');}catch(e){alert('No se pudo guardar: '+e.message)}};$('#renameRoutine').onclick=async()=>{const r=data.routines.find(x=>x.id===data.activeRoutineId),name=$('#routineTitle').value.trim();if(!r||!name)return alert('Escribí un nombre.');r.name=name;await save();renderRoutineSelectors();renderAll();};$('#deleteNamedRoutine').onclick=async()=>{
+$('#newRoutine').onclick=async()=>{if(!canAddRoutine())return;const name=prompt('Nombre de la nueva rutina:','Nueva rutina');if(!name||!name.trim())return;syncActiveRoutine();const id='rutina-'+Date.now();data.routines.push({id,name:name.trim(),days:[{name:'Día 1',items:[]}]});data.activeRoutineId=id;data.routine=data.routines.find(r=>r.id===id).days;try{await save();renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();alert('Rutina creada de forma independiente.');}catch(e){alert('No se pudo guardar: '+e.message)}};$('#renameRoutine').onclick=async()=>{const r=data.routines.find(x=>x.id===data.activeRoutineId),name=$('#routineTitle').value.trim();if(!r||r.isAssigned)return alert('La rutina asignada no se puede modificar.');if(!name)return alert('Escribí un nombre.');r.name=name;await save();renderRoutineSelectors();renderAll();};$('#deleteNamedRoutine').onclick=async()=>{
   if(data.routines.length===0)return alert('No hay rutinas para eliminar.');
   syncActiveRoutine();
   const r=data.routines.find(x=>x.id===data.activeRoutineId);
   if(!r)return;
+  if(r.isAssigned)return alert('La rutina asignada por tu entrenador no se puede eliminar desde tu cuenta.');
   const sessionCount=data.sessions.filter(x=>x.routineId===r.id).length;
   if(!confirm('¿Eliminar "'+r.name+'" y borrar '+sessionCount+' entrenamiento(s) asociado(s), su progreso y las copias asignadas a tus jugadores? Los registros de peso corporal y las demás rutinas se conservarán. Esta acción no se puede deshacer.'))return;
   const btn=$('#deleteNamedRoutine');btn.disabled=true;
@@ -501,7 +548,7 @@ $('#newRoutine').onclick=async()=>{if(!canAddRoutine())return;const name=prompt(
   }catch(e){
     alert('No se pudo completar la eliminación en todas las cuentas. No sigas intentando borrar hasta revisar el error: '+e.message);
   }finally{btn.disabled=false}
-};$('#editRoutine').onclick=()=>{$('#routineModalTitle').value=data.routines.find(r=>r.id===data.activeRoutineId)?.name||'';$('#routineModal').classList.add('open');renderEditor()};$('#closeRoutine').onclick=()=>$('#routineModal').classList.remove('open');
+};$('#editRoutine').onclick=()=>{const active=data.routines.find(r=>r.id===data.activeRoutineId);if(active?.isAssigned)return alert('La rutina asignada no se puede modificar.');$('#routineModalTitle').value=active?.name||'';$('#routineModal').classList.add('open');renderEditor()};$('#closeRoutine').onclick=()=>$('#routineModal').classList.remove('open');
 $('#saveRoutine').onclick=async()=>{const names=[...document.querySelectorAll('#routineEditor [data-day-name]')];names.forEach(el=>{data.routine[Number(el.dataset.dayName)].name=el.value.trim()||'Nuevo día'});document.querySelectorAll('#routineEditor [data-r]').forEach(el=>{const item=data.routine[Number(el.dataset.r)].items[Number(el.dataset.i)];const f=Number(el.dataset.f);item[f]=f===2?(Number(el.value)||1):el.value.trim()});try{const active=data.routines.find(r=>r.id===data.activeRoutineId);if(active){const title=$('#routineModalTitle').value.trim();if(title)active.name=title;active.days=data.routine;}await save();$('#routineModal').classList.remove('open');renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();}catch(e){alert('No se pudo guardar la rutina: '+e.message)}};
 let pendingChatRoutine=null;
 

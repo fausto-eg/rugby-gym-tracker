@@ -384,6 +384,8 @@ async function loadCloudData(user){
     data.routines=data.routines.filter(r=>!r.isAssigned||r.assignmentId===assigned.assignmentId);
     const existing=data.routines.findIndex(r=>r.isAssigned&&r.assignmentId===assigned.assignmentId);
     if(existing>=0)data.routines[existing]=assigned;else data.routines.push(assigned);
+    data.activeRoutineId=assigned.id;
+    data.routine=assigned.days;
   }
 
   localStorage.setItem(localDataKey(user.uid),JSON.stringify(data));

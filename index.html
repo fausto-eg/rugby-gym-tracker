@@ -322,6 +322,36 @@ const save=()=>{syncActiveRoutine();if(currentUser)localStorage.setItem(localDat
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function dateNice(d){return new Date(d+'T12:00:00').toLocaleDateString('es-AR',{day:'2-digit',month:'short',year:'numeric'})}
 function routineLimit(){return currentIsTrainer?5:3}
 function canAddRoutine(){const max=routineLimit();if(data.routines.length>=max){alert('Alcanzaste el máximo de '+max+' rutinas. Eliminá una para crear o importar otra.');return false}return true}
+async function removeRoutineAssignments(routine){
+  if(!currentIsTrainer||!auth.currentUser)return 0;
+  const trainerSnap=await getDoc(doc(db,'trainers',auth.currentUser.uid));
+  const playerIds=trainerSnap.exists()&&Array.isArray(trainerSnap.data().playerIds)?trainerSnap.data().playerIds:[];
+  let removed=0;
+  for(const playerId of playerIds){
+    const ref=doc(db,'users',playerId,'appData','main');
+    const snap=await getDoc(ref);
+    if(!snap.exists())continue;
+    const cloud=snap.data();
+    if(cloud.assignedRoutineBy!==auth.currentUser.uid||typeof cloud.assignedRoutine!=='string')continue;
+    let matches=cloud.assignedRoutineId===routine.id;
+    if(!cloud.assignedRoutineId){
+      try{
+        const legacy=JSON.parse(cloud.assignedRoutine);
+        matches=legacy.name===routine.name&&JSON.stringify(legacy.days)===JSON.stringify(routine.days);
+      }catch(e){matches=false}
+    }
+    if(matches){
+      await updateDoc(ref,{
+        assignedRoutine:deleteField(),
+        assignedRoutineBy:deleteField(),
+        assignedRoutineId:deleteField(),
+        assignedRoutineAt:deleteField()
+      });
+      removed++;
+    }
+  }
+  return removed;
+}
 function init(){normalizeRoutines();$('#workoutDate').value=today;$('#bwDate').value=today;renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();}
 function renderDaySelect(){
   const el=$('#daySelect');
@@ -380,7 +410,27 @@ function renderRoutine(){
 }
 $('#routineDayCount').onchange=()=>{const n=Number($('#routineDayCount').value);while(data.routine.length<n)data.routine.push({name:'Nuevo día',items:[]});while(data.routine.length>n)data.routine.pop();renderEditor()};
 $('#addRoutineDay').onclick=()=>{if(data.routine.length>=7)return alert('Podés configurar hasta 7 días.');data.routine.push({name:'Nuevo día',items:[]});renderEditor()};
-$('#newRoutine').onclick=async()=>{if(!canAddRoutine())return;const name=prompt('Nombre de la nueva rutina:','Nueva rutina');if(!name||!name.trim())return;syncActiveRoutine();const id='rutina-'+Date.now();data.routines.push({id,name:name.trim(),days:[{name:'Día 1',items:[]}]});data.activeRoutineId=id;data.routine=data.routines.find(r=>r.id===id).days;try{await save();renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();alert('Rutina creada de forma independiente.');}catch(e){alert('No se pudo guardar: '+e.message)}};$('#renameRoutine').onclick=async()=>{const r=data.routines.find(x=>x.id===data.activeRoutineId),name=$('#routineTitle').value.trim();if(!r||!name)return alert('Escribí un nombre.');r.name=name;await save();renderRoutineSelectors();renderAll();};$('#deleteNamedRoutine').onclick=async()=>{if(data.routines.length===0)return alert('No hay rutinas para eliminar.');const r=data.routines.find(x=>x.id===data.activeRoutineId);if(!confirm('¿Eliminar '+r.name+'? Los entrenamientos guardados no se borrarán.'))return;data.routines=data.routines.filter(x=>x.id!==r.id);data.activeRoutineId=data.routines[0]?.id||null;data.routine=data.routines[0]?.days||[];await save();renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();};$('#editRoutine').onclick=()=>{$('#routineModalTitle').value=data.routines.find(r=>r.id===data.activeRoutineId)?.name||'';$('#routineModal').classList.add('open');renderEditor()};$('#closeRoutine').onclick=()=>$('#routineModal').classList.remove('open');
+$('#newRoutine').onclick=async()=>{if(!canAddRoutine())return;const name=prompt('Nombre de la nueva rutina:','Nueva rutina');if(!name||!name.trim())return;syncActiveRoutine();const id='rutina-'+Date.now();data.routines.push({id,name:name.trim(),days:[{name:'Día 1',items:[]}]});data.activeRoutineId=id;data.routine=data.routines.find(r=>r.id===id).days;try{await save();renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();alert('Rutina creada de forma independiente.');}catch(e){alert('No se pudo guardar: '+e.message)}};$('#renameRoutine').onclick=async()=>{const r=data.routines.find(x=>x.id===data.activeRoutineId),name=$('#routineTitle').value.trim();if(!r||!name)return alert('Escribí un nombre.');r.name=name;await save();renderRoutineSelectors();renderAll();};$('#deleteNamedRoutine').onclick=async()=>{
+  if(data.routines.length===0)return alert('No hay rutinas para eliminar.');
+  syncActiveRoutine();
+  const r=data.routines.find(x=>x.id===data.activeRoutineId);
+  if(!r)return;
+  const sessionCount=data.sessions.filter(x=>x.routineId===r.id).length;
+  if(!confirm('¿Eliminar "'+r.name+'" y borrar '+sessionCount+' entrenamiento(s) asociado(s), su progreso y las copias asignadas a tus jugadores? Los registros de peso corporal y las demás rutinas se conservarán. Esta acción no se puede deshacer.'))return;
+  const btn=$('#deleteNamedRoutine');btn.disabled=true;
+  try{
+    const removedAssignments=await removeRoutineAssignments(r);
+    data.sessions=data.sessions.filter(x=>x.routineId!==r.id);
+    data.routines=data.routines.filter(x=>x.id!==r.id);
+    data.activeRoutineId=data.routines[0]?.id||null;
+    data.routine=data.routines[0]?.days||[];
+    await save();
+    renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();
+    alert('Rutina eliminada. Se borraron '+sessionCount+' entrenamiento(s) y '+removedAssignments+' asignación(es).');
+  }catch(e){
+    alert('No se pudo completar la eliminación en todas las cuentas. No sigas intentando borrar hasta revisar el error: '+e.message);
+  }finally{btn.disabled=false}
+};$('#editRoutine').onclick=()=>{$('#routineModalTitle').value=data.routines.find(r=>r.id===data.activeRoutineId)?.name||'';$('#routineModal').classList.add('open');renderEditor()};$('#closeRoutine').onclick=()=>$('#routineModal').classList.remove('open');
 $('#saveRoutine').onclick=async()=>{const names=[...document.querySelectorAll('#routineEditor [data-day-name]')];names.forEach(el=>{data.routine[Number(el.dataset.dayName)].name=el.value.trim()||'Nuevo día'});document.querySelectorAll('#routineEditor [data-r]').forEach(el=>{const item=data.routine[Number(el.dataset.r)].items[Number(el.dataset.i)];const f=Number(el.dataset.f);item[f]=f===2?(Number(el.value)||1):el.value.trim()});try{const active=data.routines.find(r=>r.id===data.activeRoutineId);if(active){const title=$('#routineModalTitle').value.trim();if(title)active.name=title;active.days=data.routine;}await save();$('#routineModal').classList.remove('open');renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();alert('Rutina guardada correctamente en Firestore.');}catch(e){alert('No se pudo confirmar el guardado en Firestore. Tus datos siguen en este navegador. Revisá la conexión y las reglas.')}};
 $('#settingsBtn').onclick=()=>$('#settingsModal').classList.add('open');
     let pendingChatRoutine=null;

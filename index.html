@@ -571,7 +571,7 @@ function renderWorkout(){
     const previous=lastForExercise(x[1]), previousExercise=previous?.exercises?.find(e=>e.name===x[1]), previousSets=(previousExercise?.sets||[]).filter(z=>z.kg||z.reps);
     const lastSet=previousSets[previousSets.length-1];
     const previousText=lastSet?((lastSet.kg??'—')+' kg × '+(lastSet.reps??'—')):'Todavía no hay registros';
-    return `<tr><td><span class="block">${esc(x[0])}</span></td><td class="exercise">${esc(x[1])}<div class="hint">Última vez (${previous?dateNice(previous.date):'sin registro'}): ${esc(previousText)}</div></td><td>${x[2]} × ${esc(x[3])}</td><td id="sets-${i}">${setsHtml(x[2])}<button data-add="${i}">+ serie</button></td></tr>`;
+    return `<tr><td><span class="block">${esc(x[0])}</span></td><td class="exercise">${esc(x[1])}<div class="hint">Última vez: ${esc(previousText)}</div></td><td>${x[2]} × ${esc(x[3])}</td><td id="sets-${i}">${setsHtml(x[2])}<button data-add="${i}">+ serie</button></td></tr>`;
   }).join('')}</tbody></table></div>`;
   document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{$('#sets-'+b.dataset.add).insertAdjacentHTML('beforeend',setHtml());});
   document.querySelectorAll('.removeSet').forEach(b=>b.onclick=()=>b.parentElement.remove());

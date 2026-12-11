@@ -541,7 +541,41 @@ async function removeRoutineAssignments(routine){
   }
   return removed;
 }
-function init(){normalizeRoutines();$('#workoutDate').value=today;$('#bwDate').value=today;applyPreferences();$('#themeSelect').value=data.preferences.theme||'light';$('#compactMode').checked=!!data.preferences.compact;renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();}
+function init(){normalizeRoutines();$('#workoutDate').value=today;$('#bwDate').value=today;applyPreferences();$('#themeSelect').value=data.preferences.theme||'light';$('#compactMode').checked=!!data.preferences.compact;renderRoutineSelectors();renderDaySelect();selectWorkoutDayForCurrentWeek();renderWorkout();renderAll();}
+function weekStart(dateString){
+ const d=new Date((dateString||today)+'T12:00:00');
+ const day=(d.getDay()+6)%7;
+ d.setDate(d.getDate()-day);
+ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function selectedWorkoutDayKey(){
+ return currentUser?'rugbyWorkoutDay:'+currentUser.uid+':'+(data.activeRoutineId||'none'):null;
+}
+function nextWorkoutDayIndex(){
+ const days=Array.isArray(data.routine)?data.routine:[];
+ if(!days.length)return 0;
+ const start=weekStart(today);
+ const completed=data.sessions.filter(session=>session.routineId===data.activeRoutineId&&session.date&&weekStart(session.date)===start).length;
+ return completed%days.length;
+}
+function selectWorkoutDayForCurrentWeek(){
+ const el=$('#daySelect');if(!el||!data.routine?.length)return;
+ const key=selectedWorkoutDayKey();
+ let index=nextWorkoutDayIndex();
+ if(key){
+  try{
+   const saved=JSON.parse(localStorage.getItem(key)||'null');
+   if(saved&&saved.week===weekStart(today)&&Number.isInteger(saved.index)&&saved.index>=0&&saved.index<data.routine.length)index=saved.index;
+  }catch(e){}
+ }
+ el.value=String(index);
+ saveSelectedWorkoutDay();
+}
+function saveSelectedWorkoutDay(){
+ const key=selectedWorkoutDayKey(),el=$('#daySelect');
+ if(!key||!el)return;
+ localStorage.setItem(key,JSON.stringify({week:weekStart(today),index:Number(el.value)||0}));
+}
 function renderDaySelect(){
   const el=$('#daySelect');
   if(!el)return;
@@ -627,7 +661,7 @@ function clearWorkoutDraft(){
 }
 
 function getWorkout(){if(!Array.isArray(data.routine)||!data.routine.length)throw new Error('Primero creá una rutina.');let day=data.routine[$('#daySelect').value||0];return {id:Date.now(),date:$('#workoutDate').value,day:day.name,exercises:day.items.map((x,i)=>({block:x[0],name:x[1],target:`${x[2]} × ${x[3]}`,sets:[...$('#sets-'+i).querySelectorAll('.set')].map(s=>{let a=s.querySelectorAll('input');return {kg:Number(a[0].value)||null,reps:Number(a[1].value)||null}}).filter(s=>s.kg||s.reps)})).filter(e=>e.sets.length)}}
-$('#workoutDate').oninput=saveWorkoutDraft;$('#workoutDate').onchange=saveWorkoutDraft;$('#daySelect').onchange=renderWorkout;$('#activeRoutineSelect').onchange=()=>chooseRoutine($('#activeRoutineSelect').value).catch(e=>alert(e.message));$('#routineManagerSelect').onchange=()=>chooseRoutine($('#routineManagerSelect').value).catch(e=>alert(e.message));$('#saveWorkout').onclick=async()=>{try{let w=getWorkout();if(!w.exercises.length)return alert('Cargá al menos una serie antes de guardar.');const active=data.routines.find(r=>r.id===data.activeRoutineId);w.routineId=data.activeRoutineId;w.routineName=active?.name||'Rutina';if(active?.isAssigned){w.assignmentId=active.assignmentId;w.assignmentTrainerUid=active.assignedBy;}data.sessions.unshift(w);await save();clearWorkoutDraft();renderWorkout();renderAll();alert('Sesión guardada en '+w.routineName+'.');}catch(e){alert('No se pudo guardar la sesión: '+e.message)}};
+$('#workoutDate').oninput=saveWorkoutDraft;$('#workoutDate').onchange=saveWorkoutDraft;$('#daySelect').onchange=()=>{saveSelectedWorkoutDay();renderWorkout()};$('#activeRoutineSelect').onchange=()=>chooseRoutine($('#activeRoutineSelect').value).catch(e=>alert(e.message));$('#routineManagerSelect').onchange=()=>chooseRoutine($('#routineManagerSelect').value).catch(e=>alert(e.message));$('#saveWorkout').onclick=async()=>{try{let w=getWorkout();if(!w.exercises.length)return alert('Cargá al menos una serie antes de guardar.');const active=data.routines.find(r=>r.id===data.activeRoutineId);w.routineId=data.activeRoutineId;w.routineName=active?.name||'Rutina';if(active?.isAssigned){w.assignmentId=active.assignmentId;w.assignmentTrainerUid=active.assignedBy;}data.sessions.unshift(w);await save();clearWorkoutDraft();$('#daySelect').value=String(nextWorkoutDayIndex());saveSelectedWorkoutDay();renderWorkout();renderAll();alert('Sesión guardada en '+w.routineName+'. Próximo entrenamiento: '+($('#daySelect').selectedOptions[0]?.textContent||'Día 1')+'.');}catch(e){alert('No se pudo guardar la sesión: '+e.message)}};
 function renderHistory(){
  const list=$('#historyList');
  if(!data.sessions.length){list.innerHTML='<div class="empty">Todavía no hay sesiones. Registrá la primera desde Entrenar.</div>';return;}

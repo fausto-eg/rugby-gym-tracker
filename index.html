@@ -89,6 +89,26 @@ input,select,textarea,button{max-width:100%;min-width:0}
  #workoutForm td:nth-child(4)>[data-add]{width:100%;min-height:40px;border-style:dashed;color:var(--blue);background:#f5f9fc}
  body.dark #workoutForm td:nth-child(4)>[data-add]{background:#172630;color:#9bcff0}
 }
+
+/* Objetivo de series y repeticiones bien visible en móvil */
+@media(max-width:700px){
+ #workoutForm td:nth-child(3){
+  grid-column:1/-1!important;grid-row:3!important;
+  display:flex!important;align-items:center;justify-content:flex-start;
+  text-align:left!important;padding:10px 12px!important;
+  margin:2px 0 4px;background:#eaf3fb;border:1px solid #c9dfef;
+  border-radius:9px;color:#174b70!important;
+  font-size:18px!important;font-weight:800!important;letter-spacing:.01em;
+ }
+ #workoutForm td:nth-child(3)::before{
+  content:"OBJETIVO";display:inline-block;margin-right:12px;
+  color:#54748b;font-size:11px;font-weight:800;letter-spacing:.08em;
+ }
+ #workoutForm td:nth-child(4){grid-row:4!important}
+ #workoutForm td:nth-child(2){grid-row:2!important}
+ body.dark #workoutForm td:nth-child(3){background:#203b50;border-color:#36566e;color:#e4f3ff!important}
+ body.dark #workoutForm td:nth-child(3)::before{color:#a9c5d8}
+}
 </style></head><body>
 <header>
   <div><h1>Rugby Gym Tracker</h1></div>

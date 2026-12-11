@@ -487,7 +487,8 @@ function renderWorkout(){
   const lastForExercise=name=>routineSessions.filter(s=>(s.exercises||[]).some(e=>e.name===name)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(Number(b.id)||0)-(Number(a.id)||0))[0];
   form.innerHTML=`<div class="panel"><h2>${esc(d.name)}</h2><div class="hint">En biseries: A1 → A2 sin descanso; luego descansá 90–120 s. En individuales pesados, 2–3 min.</div><table><thead><tr><th>Bloque</th><th>Ejercicio</th><th>Objetivo</th><th>Series</th></tr></thead><tbody>${d.items.map((x,i)=>{
     const previous=lastForExercise(x[1]), previousExercise=previous?.exercises?.find(e=>e.name===x[1]), previousSets=(previousExercise?.sets||[]).filter(z=>z.kg||z.reps);
-    const previousText=previousSets.length?previousSets.map(z=>(z.kg?z.kg+' kg':'—')+' × '+(z.reps||'—')).join(', '):'Todavía no hay registros';
+    const lastSet=previousSets[previousSets.length-1];
+    const previousText=lastSet?((lastSet.kg??'—')+' kg × '+(lastSet.reps??'—')):'Todavía no hay registros';
     return `<tr><td><span class="block">${esc(x[0])}</span></td><td class="exercise">${esc(x[1])}<div class="hint">Última vez (${previous?dateNice(previous.date):'sin registro'}): ${esc(previousText)}</div></td><td>${x[2]} × ${esc(x[3])}</td><td id="sets-${i}">${setsHtml(x[2])}<button data-add="${i}">+ serie</button></td></tr>`;
   }).join('')}</tbody></table></div>`;
   document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{$('#sets-'+b.dataset.add).insertAdjacentHTML('beforeend',setHtml());});

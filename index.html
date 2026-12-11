@@ -419,7 +419,7 @@ function normalizeRoutines(){
       ?data.routine:[];
   }
 }
-async function chooseRoutine(id){syncActiveRoutine();const target=data.routines.find(r=>r.id===id);if(!target)return;data.activeRoutineId=id;data.routine=target.days;await save();renderRoutineSelectors();renderDaySelect();renderWorkout();renderAll();}
+async function chooseRoutine(id){syncActiveRoutine();const target=data.routines.find(r=>r.id===id);if(!target)return;data.activeRoutineId=id;data.routine=target.days;await save();renderRoutineSelectors();renderDaySelect();selectWorkoutDayForCurrentWeek();renderWorkout();renderAll();}
 
 async function loadCloudData(user){
   currentUser=user;
